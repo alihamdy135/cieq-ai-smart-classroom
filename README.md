@@ -51,7 +51,7 @@ The API base is `http://localhost:3000/api`. Configure a MongoDB Atlas database 
 - `MONGODB_DB=cieq_ai`
 - `DEVICE_API_KEY` (long random secret shared with the Pi only)
 - `APP_ORIGIN` (your Firebase Hosting origin)
-- `FIREBASE_SERVICE_ACCOUNT` (JSON service account for verifying Firebase ID tokens)
+- `FIREBASE_PROJECT_ID=cieq-ai-smart-classroom` (used to verify Firebase ID tokens with Google's public signing certificates; no service-account key is needed)
 
 Do not commit `.env.local`, service-account JSON, MongoDB credentials or the device key.
 
@@ -73,7 +73,7 @@ The Firebase Web app configuration is included in `app/mobile/lib/firebase_optio
 
 ```bash
 cd app/mobile
-flutter build web --release --dart-define=CIEQ_API_BASE_URL=https://YOUR-VERCEL-PROJECT.vercel.app/api
+flutter build web --release --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api
 cd ../..
 firebase deploy --only hosting --project cieq-ai-smart-classroom
 ```
