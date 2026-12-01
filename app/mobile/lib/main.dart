@@ -152,7 +152,7 @@ class _DashboardShellState extends State<DashboardShell> {
       } else {
         try { prediction = await _api.predict(current); } catch (_) {}
       }
-      if (mounted && prediction != null) setState(() => _quality = prediction);
+      if (mounted && prediction != null) setState(() => _quality = prediction!);
       if (mounted && current.qualityLabel != null) setState(() => _quality = current.qualityLabel!);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('cieq_latest', jsonEncode(current.toJson()));
