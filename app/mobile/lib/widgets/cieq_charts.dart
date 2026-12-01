@@ -168,6 +168,7 @@ class _MetricCurvesPainter extends CustomPainter {
 class RocChart extends StatelessWidget {
   const RocChart({super.key, required this.curves, this.height = 190});
   final Map<String, dynamic> curves;
+  final double height;
   @override
   Widget build(BuildContext context)=>SizedBox(height:height,width:double.infinity,child:CustomPaint(painter:_RocPainter(curves)));
 }
