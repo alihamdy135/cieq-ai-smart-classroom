@@ -1,0 +1,13 @@
+{
+  "title": "Data on occupant satisfaction with the indoor environmental quality in classrooms",
+  "authors": ["Quinten Carton", "Jakub Kolarik", "Hilde Breesch"],
+  "year": 2025,
+  "doi": "10.48804/CZQNUU",
+  "url": "https://doi.org/10.48804/CZQNUU",
+  "license": "CC BY 4.0",
+  "candidate_file": "FullDataset_CombinedSimple.csv",
+  "official_download_url": "https://rdr.kuleuven.be/api/access/datafile/263483",
+  "included_in_current_training": false,
+  "reason_not_included": "Outbound dataset download is blocked in the current runtime; the published data also lacks MQ-135 raw readings and PIR occupancy."
+}
+

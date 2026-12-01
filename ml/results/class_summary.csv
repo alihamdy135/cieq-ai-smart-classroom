@@ -1,0 +1,4 @@
+class,rows,mean_temperature_c,mean_humidity_pct,mean_illuminance_lux,mean_noise_dba,mean_mq135_adc_raw,mean_occupied
+Good,2861,22.653,47.52,493.268,40.868,6388.736,0.846
+Moderate,1927,24.918,59.575,296.292,55.344,14295.013,0.905
+Poor,1212,28.351,69.006,175.34,71.613,21607.774,0.901

@@ -1,0 +1,15 @@
+split,metric,value
+validation,accuracy,0.928889
+validation,macro_precision,0.928549
+validation,macro_recall,0.917663
+validation,macro_f1,0.922786
+validation,macro_specificity,0.960952
+validation,matthews_correlation,0.88654
+validation,macro_roc_auc,0.94052
+test,accuracy,0.906874
+test,macro_precision,0.902776
+test,macro_recall,0.888865
+test,macro_f1,0.894935
+test,macro_specificity,0.950547
+test,matthews_correlation,0.851399
+test,macro_roc_auc,0.936913

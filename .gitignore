@@ -1,0 +1,15 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.firebase/
+.vercel/
+node_modules/
+backend/.next/
+backend/node_modules/
+app/mobile/.dart_tool/
+app/mobile/.flutter-plugins*
+app/mobile/build/
+app/mobile/android/local.properties
+ml/__pycache__/
+

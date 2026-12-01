@@ -1,0 +1,8 @@
+adafruit-blinka>=8.50.0
+adafruit-circuitpython-bme280>=2.6.28
+adafruit-circuitpython-bh1750>=3.3.2
+adafruit-circuitpython-ads1x15>=2.2.26
+adafruit-circuitpython-ssd1306>=2.12.18
+gpiozero>=2.0.1
+pillow>=10.4.0
+

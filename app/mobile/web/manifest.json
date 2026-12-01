@@ -1,0 +1,14 @@
+{
+  "name": "CIEQ-AI Smart Classroom",
+  "short_name": "CIEQ-AI",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#10151c",
+  "theme_color": "#10151c",
+  "description": "Offline-capable indoor environment dashboard",
+  "orientation": "any",
+  "icons": [
+    { "src": "icons/cieq-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
+

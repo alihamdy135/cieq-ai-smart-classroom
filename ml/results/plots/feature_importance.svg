@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" role="img" aria-label="Random Forest feature importance">
+<rect width="900" height="500" rx="22" fill="#151a21"/>
+<text x="34.0" y="44.0" fill="#f2f3f6" font-size="20" text-anchor="start" font-family="Inter,Arial,sans-serif">Random Forest feature importance</text>
+<text x="214.0" y="129.0" fill="#c7cbd4" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">temperature_c</text>
+<rect x="230" y="100" width="146.2" height="44" rx="10" fill="#ff777a"/>
+<text x="412.2" y="129.0" fill="#e8eaf0" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">0.10</text>
+<text x="214.0" y="183.0" fill="#c7cbd4" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">humidity_pct</text>
+<rect x="230" y="154" width="92.9" height="44" rx="10" fill="#f6bc74"/>
+<text x="358.9" y="183.0" fill="#e8eaf0" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">0.06</text>
+<text x="214.0" y="237.0" fill="#c7cbd4" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">illuminance_lux</text>
+<rect x="230" y="208" width="134.2" height="44" rx="10" fill="#91a6ff"/>
+<text x="400.2" y="237.0" fill="#e8eaf0" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">0.09</text>
+<text x="214.0" y="291.0" fill="#c7cbd4" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">noise_dba</text>
+<rect x="230" y="262" width="504.5" height="44" rx="10" fill="#ff777a"/>
+<text x="770.5" y="291.0" fill="#e8eaf0" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">0.35</text>
+<text x="214.0" y="345.0" fill="#c7cbd4" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">mq135_adc_raw</text>
+<rect x="230" y="316" width="560.0" height="44" rx="10" fill="#f6bc74"/>
+<text x="826.0" y="345.0" fill="#e8eaf0" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">0.39</text>
+<text x="214.0" y="399.0" fill="#c7cbd4" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">occupied</text>
+<rect x="230" y="370" width="2.3" height="44" rx="10" fill="#91a6ff"/>
+<text x="268.3" y="399.0" fill="#e8eaf0" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">0.00</text>
+</svg>

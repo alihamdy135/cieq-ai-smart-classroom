@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Validation metrics by training-set size">
+<rect width="1200" height="560" rx="22" fill="#151a21"/>
+<text x="34.0" y="44.0" fill="#f2f3f6" font-size="20" text-anchor="start" font-family="Inter,Arial,sans-serif">Validation metrics by training-set size</text>
+<line x1="78" y1="424.0" x2="1158" y2="424.0" stroke="#303741" stroke-width="1"/>
+<text x="66.0" y="428.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.0</text>
+<line x1="78" y1="356.0" x2="1158" y2="356.0" stroke="#303741" stroke-width="1"/>
+<text x="66.0" y="360.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.2</text>
+<line x1="78" y1="288.0" x2="1158" y2="288.0" stroke="#303741" stroke-width="1"/>
+<text x="66.0" y="292.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.4</text>
+<line x1="78" y1="220.0" x2="1158" y2="220.0" stroke="#303741" stroke-width="1"/>
+<text x="66.0" y="224.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.6</text>
+<line x1="78" y1="152.0" x2="1158" y2="152.0" stroke="#303741" stroke-width="1"/>
+<text x="66.0" y="156.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.8</text>
+<line x1="78" y1="84.0" x2="1158" y2="84.0" stroke="#303741" stroke-width="1"/>
+<text x="66.0" y="88.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">1.0</text>
+<line x1="78" y1="84" x2="78" y2="424" stroke="#4a515d"/>
+<line x1="78" y1="424" x2="1158" y2="424" stroke="#4a515d"/>
+<polyline points="78.0,113.1 348.0,112.7 618.0,109.7 888.0,109.3 1158.0,110.1" fill="none" stroke="#ff777a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="78.0" cy="113.1" r="4" fill="#ff777a"/>
+<circle cx="348.0" cy="112.7" r="4" fill="#ff777a"/>
+<circle cx="618.0" cy="109.7" r="4" fill="#ff777a"/>
+<circle cx="888.0" cy="109.3" r="4" fill="#ff777a"/>
+<circle cx="1158.0" cy="110.1" r="4" fill="#ff777a"/>
+<polyline points="78.0,114.7 348.0,113.6 618.0,109.8 888.0,109.2 1158.0,110.1" fill="none" stroke="#91a6ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="78.0" cy="114.7" r="4" fill="#91a6ff"/>
+<circle cx="348.0" cy="113.6" r="4" fill="#91a6ff"/>
+<circle cx="618.0" cy="109.8" r="4" fill="#91a6ff"/>
+<circle cx="888.0" cy="109.2" r="4" fill="#91a6ff"/>
+<circle cx="1158.0" cy="110.1" r="4" fill="#91a6ff"/>
+<polyline points="78.0,116.9 348.0,116.4 618.0,113.4 888.0,112.3 1158.0,114.3" fill="none" stroke="#f6bc74" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="78.0" cy="116.9" r="4" fill="#f6bc74"/>
+<circle cx="348.0" cy="116.4" r="4" fill="#f6bc74"/>
+<circle cx="618.0" cy="113.4" r="4" fill="#f6bc74"/>
+<circle cx="888.0" cy="112.3" r="4" fill="#f6bc74"/>
+<circle cx="1158.0" cy="114.3" r="4" fill="#f6bc74"/>
+<polyline points="78.0,115.9 348.0,115.1 618.0,111.7 888.0,110.8 1158.0,112.3" fill="none" stroke="#70d3bc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="78.0" cy="115.9" r="4" fill="#70d3bc"/>
+<circle cx="348.0" cy="115.1" r="4" fill="#70d3bc"/>
+<circle cx="618.0" cy="111.7" r="4" fill="#70d3bc"/>
+<circle cx="888.0" cy="110.8" r="4" fill="#70d3bc"/>
+<circle cx="1158.0" cy="112.3" r="4" fill="#70d3bc"/>
+<polyline points="78.0,99.6 348.0,99.6 618.0,98.1 888.0,97.9 1158.0,98.3" fill="none" stroke="#d18dff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="78.0" cy="99.6" r="4" fill="#d18dff"/>
+<circle cx="348.0" cy="99.6" r="4" fill="#d18dff"/>
+<circle cx="618.0" cy="98.1" r="4" fill="#d18dff"/>
+<circle cx="888.0" cy="97.9" r="4" fill="#d18dff"/>
+<circle cx="1158.0" cy="98.3" r="4" fill="#d18dff"/>
+<polyline points="78.0,130.4 348.0,129.8 618.0,125.0 888.0,124.4 1158.0,125.6" fill="none" stroke="#75cfeb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="78.0" cy="130.4" r="4" fill="#75cfeb"/>
+<circle cx="348.0" cy="129.8" r="4" fill="#75cfeb"/>
+<circle cx="618.0" cy="125.0" r="4" fill="#75cfeb"/>
+<circle cx="888.0" cy="124.4" r="4" fill="#75cfeb"/>
+<circle cx="1158.0" cy="125.6" r="4" fill="#75cfeb"/>
+<polyline points="78.0,104.1 348.0,105.6 618.0,104.5 888.0,103.6 1158.0,103.7" fill="none" stroke="#e598a1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="78.0" cy="104.1" r="4" fill="#e598a1"/>
+<circle cx="348.0" cy="105.6" r="4" fill="#e598a1"/>
+<circle cx="618.0" cy="104.5" r="4" fill="#e598a1"/>
+<circle cx="888.0" cy="103.6" r="4" fill="#e598a1"/>
+<circle cx="1158.0" cy="103.7" r="4" fill="#e598a1"/>
+<text x="78.0" y="447.0" fill="#9299a5" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">20%</text>
+<text x="348.0" y="447.0" fill="#9299a5" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">40%</text>
+<text x="618.0" y="447.0" fill="#9299a5" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">60%</text>
+<text x="888.0" y="447.0" fill="#9299a5" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">80%</text>
+<text x="1158.0" y="447.0" fill="#9299a5" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">100%</text>
+<line x1="70.0" y1="473" x2="94.0" y2="473" stroke="#ff777a" stroke-width="3"/>
+<text x="103.0" y="478.0" fill="#c7cbd4" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">Accuracy</text>
+<line x1="345.0" y1="473" x2="369.0" y2="473" stroke="#91a6ff" stroke-width="3"/>
+<text x="378.0" y="478.0" fill="#c7cbd4" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">Precision</text>
+<line x1="620.0" y1="473" x2="644.0" y2="473" stroke="#f6bc74" stroke-width="3"/>
+<text x="653.0" y="478.0" fill="#c7cbd4" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">Recall</text>
+<line x1="895.0" y1="473" x2="919.0" y2="473" stroke="#70d3bc" stroke-width="3"/>
+<text x="928.0" y="478.0" fill="#c7cbd4" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">Macro F1</text>
+<line x1="70.0" y1="492" x2="94.0" y2="492" stroke="#d18dff" stroke-width="3"/>
+<text x="103.0" y="497.0" fill="#c7cbd4" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">Specificity</text>
+<line x1="345.0" y1="492" x2="369.0" y2="492" stroke="#75cfeb" stroke-width="3"/>
+<text x="378.0" y="497.0" fill="#c7cbd4" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">MCC</text>
+<line x1="620.0" y1="492" x2="644.0" y2="492" stroke="#e598a1" stroke-width="3"/>
+<text x="653.0" y="497.0" fill="#c7cbd4" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">ROC AUC</text>
+</svg>

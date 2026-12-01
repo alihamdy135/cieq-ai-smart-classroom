@@ -1,0 +1,18 @@
+[Unit]
+Description=CIEQ-AI classroom sensor and control agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/cieq-ai/pi-agent
+EnvironmentFile=/etc/cieq-ai.env
+ExecStart=/opt/cieq-ai/venv/bin/python /opt/cieq-ai/pi-agent/device_agent.py
+Restart=always
+RestartSec=4
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+
