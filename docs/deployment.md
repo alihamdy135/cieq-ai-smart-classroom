@@ -8,7 +8,7 @@ The complete source is synced to https://github.com/alihamdy135/cieq-ai-smart-cl
 
 1. Create or select a MongoDB Atlas database and allow the Vercel runtime to reach it.
 2. Vercel project `cieq-ai-backend` is connected to this repository with `backend/` as the root directory.
-3. Add `MONGODB_URI`, `DEVICE_API_KEY`, and `FIREBASE_SERVICE_ACCOUNT` in Vercel Project Settings → Environment Variables. `MONGODB_DB=cieq_ai` is already configured.
+3. Add `MONGODB_URI` and `DEVICE_API_KEY` in Vercel Project Settings → Environment Variables. `MONGODB_DB=cieq_ai`, `FIREBASE_PROJECT_ID`, and `APP_ORIGIN` are already configured. The backend verifies Firebase ID tokens using Google's public signing certificates, so it does not need a service-account private key.
 4. Set `APP_ORIGIN=https://cieq-ai-smart-classroom.web.app` after Hosting is deployed.
 5. Redeploy the backend and confirm `GET /api/health` reports MongoDB connected.
 6. The backend is deployed at `https://cieq-ai-backend.vercel.app`. Vercel SSO protection currently applies to Vercel URLs, so configure public access or a custom domain before connecting an unauthenticated public Firebase client.
@@ -17,9 +17,9 @@ The complete source is synced to https://github.com/alihamdy135/cieq-ai-smart-cl
 
 1. Firebase project `cieq-ai-smart-classroom` and Web app `CIEQ-AI Flutter Web` are registered, with Firebase Hosting selected.
 2. Enable Firebase Authentication anonymous sign-in for dashboard control commands.
-3. Add the encrypted GitHub Actions secret `FIREBASE_SERVICE_ACCOUNT` for this project. The workflow uses the public web-client configuration in `firebase_options.dart`, project ID `cieq-ai-smart-classroom`, and the Vercel API URL in code.
-4. Set `APP_ORIGIN=https://cieq-ai-smart-classroom.web.app` in Vercel.
-5. Push to `main`; `.github/workflows/firebase-hosting.yml` builds the Flutter web app and deploys it to Firebase Hosting.
+3. The workflow builds the Flutter bundle and uploads it as an artifact. The Firebase client configuration, Hosting project ID, and Vercel API URL are in the public app source.
+4. Deploy from the project root with `firebase deploy --only hosting --project cieq-ai-smart-classroom` after signing in using `firebase login`.
+5. `APP_ORIGIN=https://cieq-ai-smart-classroom.web.app` is configured in Vercel.
 
 ## 4. Raspberry Pi
 
