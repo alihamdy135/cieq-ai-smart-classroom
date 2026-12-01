@@ -140,7 +140,7 @@ The current classifier is a three-class supervised classification demonstration.
 \mathbf{x}=[T, RH, L, N, G, O]
 \]
 
-where (T) is temperature, (RH) relative humidity, (L) illuminance, (N) the sound feature, (G) the MQ-135 ADC count feature, and (O\in\{0,1\}) the movement-derived occupancy state. The target (y\in\{\text{Good},\text{Moderate},\text{Poor}\}) is generated from simulated scenario distributions in the current demo. It is not a ground-truth comfort label, medical assessment, or measured room grade.
+where $T$ is temperature, $RH$ relative humidity, $L$ illuminance, $N$ the sound feature, $G$ the MQ-135 ADC count feature, and $O\in\{0,1\}$ the movement-derived occupancy state. The target $y\in\{\text{Good},\text{Moderate},\text{Poor}\}$ is generated from simulated scenario distributions in the current demo. It is not a ground-truth comfort label, medical assessment, or measured room grade.
 
 ### Current development dataset and split
 
@@ -187,7 +187,7 @@ This script uses Python's standard library. It overwrites the simulation CSV, mo
 
 Test confusion matrix (rows are true labels, columns predicted; class order Good, Moderate, Poor):
 
-| True \\ Predicted | Good | Moderate | Poor |
+| True / predicted | Good | Moderate | Poor |
 |---|---:|---:|---:|
 | Good | 407 | 16 | 7 |
 | Moderate | 18 | 263 | 9 |
@@ -220,141 +220,141 @@ A public benchmark candidate is the KU Leuven classroom occupant-satisfaction da
 
 ### Gini impurity and split selection
 
-For a node (S) with (K) classes and class proportion (p_k), the Gini impurity is
+For a node $S$ with $K$ classes and class proportion $p_k$, the Gini impurity is
 
-\[
+$$
 G(S)=1-\sum_{k=1}^{K}p_k^2.
-\]
+$$
 
-For split children (S_L,S_R), choose a candidate split that maximizes impurity reduction (equivalently minimizes weighted child impurity):
+For split children $S_L,S_R$, choose a candidate split that maximizes impurity reduction (equivalently minimizes weighted child impurity):
 
-\[
+$$
 \Delta G=G(S)-\frac{|S_L|}{|S|}G(S_L)-\frac{|S_R|}{|S|}G(S_R).
-\]
+$$
 
 The implementation adds the split's sample-weighted impurity reduction to the selected feature's importance. Importance values are normalized to sum to one; they are a model diagnostic, not causal effects.
 
 ### Forest vote and predicted class
 
-Let (B) be the tree count, and \hat{p}_b(k\mid\mathbf{x})) be the Laplace-smoothed class proportion at tree (b)'s reached leaf. Then
+Let $B$ be the tree count, and $\hat{p}_b(k\mid\mathbf{x})$ be the Laplace-smoothed class proportion at tree $b$'s reached leaf. Then
 
-\[
+$$
 \hat{p}(k\mid\mathbf{x})=\frac{1}{B}\sum_{b=1}^{B}\hat{p}_b(k\mid\mathbf{x}),
 \qquad
 \hat{y}=\arg\max_{k\in\{1,\ldots,K\}}\hat{p}(k\mid\mathbf{x}).
-\]
+$$
 
-At each leaf with class counts (n_k), the code uses
+At each leaf with class counts $n_k$, the code uses
 
-\[
+$$
 \hat{p}_b(k\mid\mathbf{x})=\frac{n_k+1}{\sum_j n_j+K}.
-\]
+$$
 
 ### ADS1115 count conversion
 
-For signed ADC count (C\) and selected full-scale voltage (V_{FS}),
+For signed ADC count $C$ and selected full-scale voltage $V_{FS}$,
 
-\[
+$$
 V_{ADC}=C\,\frac{V_{FS}}{32768}.
-\]
+$$
 
 At the ±4.096 V gain range, one signed count is 125 µV. This gain setting does **not** permit input voltage above the ADC supply rails; input safety is set by actual device electrical limits and wiring.
 
-For a basic MQ-series sensing circuit with supply (V_C), measured output (V_{out}), and load resistance (R_L), one common resistance estimate is
+For a basic MQ-series sensing circuit with supply $V_C$, measured output $V_{out}$, and load resistance $R_L$, one common resistance estimate is
 
-\[
+$$
 R_s=R_L\left(\frac{V_C}{V_{out}}-1\right).
-\]
+$$
 
-Concentration estimation then requires sensor-specific calibration, environmental compensation, and a known target gas. The application's `mq135AdcRaw` is a raw ADC feature and must not be labeled ppm or CO₂.
+Concentration estimation then requires sensor-specific calibration, environmental compensation, and a known target gas. The app's mq135AdcRaw field is a raw ADC feature and must not be labeled ppm or CO₂.
 
 ### Sound feature
 
-The Pi code computes digital RMS amplitude (x_{RMS}) from 16-bit audio samples and reports
+The Pi code computes digital RMS amplitude $x_{RMS}$ from 16-bit audio samples and reports
 
-\[
+$$
 L_{dBFS}=20\log_{10}\left(\frac{x_{RMS}}{32768}\right).
-\]
+$$
 
 The current code adds a configurable offset and clamps the value for the telemetry field. This is only an estimate. It is not calibrated dBA without microphone response correction, A-weighting, and comparison with a reference sound-level meter.
 
 ### Occupancy and local control rules
 
-Movement sets a monotonic timer. If movement occurred within grace period (\tau=300\,s), the room is considered occupied:
+Movement sets a monotonic timer. If movement occurred within grace period $\tau=300\,s$, the room is considered occupied:
 
-\[
+$$
 O_t=\mathbb{1}[t-t_{last\ movement}<\tau].
-\]
+$$
 
 Current basic fallback rules are:
 
-\[
+$$
 FanOn=O_t\land(T\ge26^\circ C),
-\]
-\[
+$$
+$$
 WarmLEDOn=O_t\land(L<300\,lux),\qquad CoolLEDOn=O_t\land(L<180\,lux).
-\]
+$$
 
-When occupied, the current single-microphone high-noise alert condition is (N\ge65) on the configured field. The code activates all four buzzers because it has no directional location estimate. A delivered cloud setting is quantized on if its percentage is at least 50 and off otherwise; there is no continuous PWM on the listed relay hardware.
+When occupied, the current single-microphone high-noise alert condition is $N\ge65$ on the configured field. The code activates all four buzzers because it has no directional location estimate. A delivered cloud setting is quantized on if its percentage is at least 50 and off otherwise; there is no continuous PWM on the listed relay hardware.
 
 ### Confusion-matrix metrics
 
-For each class (k), use one-vs-rest counts: (TP_k), (FP_k), (TN_k), (FN_k). Let (K=3), (N) be the number of evaluated samples, and (C_{ij}) the number with true class (i) and predicted class (j).
+For each class $k$, use one-vs-rest counts: $TP_k$, $FP_k$, $TN_k$, $FN_k$. Let $K=3$, $N$ be the number of evaluated samples, and $C_{ij}$ the number with true class $i$ and predicted class $j$.
 
 **1. Accuracy**
 
-\[
+$$
 Accuracy=\frac{\sum_{k=1}^{K}C_{kk}}{N}.
-\]
+$$
 
 **2. Precision per class and macro precision**
 
-\[
+$$
 Precision_k=\frac{TP_k}{TP_k+FP_k},\qquad MacroPrecision=\frac{1}{K}\sum_{k=1}^{K}Precision_k.
-\]
+$$
 
 **3. Recall / sensitivity per class and macro recall**
 
-\[
+$$
 Recall_k=\frac{TP_k}{TP_k+FN_k},\qquad MacroRecall=\frac{1}{K}\sum_{k=1}^{K}Recall_k.
-\]
+$$
 
 **4. F1 per class and macro F1**
 
-\[
+$$
 F1_k=\frac{2\,Precision_k\,Recall_k}{Precision_k+Recall_k},\qquad MacroF1=\frac{1}{K}\sum_{k=1}^{K}F1_k.
-\]
+$$
 
 **5. Specificity per class and macro specificity**
 
-\[
+$$
 Specificity_k=\frac{TN_k}{TN_k+FP_k},\qquad MacroSpecificity=\frac{1}{K}\sum_{k=1}^{K}Specificity_k.
-\]
+$$
 
 **6. Multiclass Matthews correlation coefficient (MCC)**
 
-Let (c=\sum_kC_{kk}), (s=N), (p_k=\sum_iC_{ik}) be predicted count for class (k), and (t_k=\sum_jC_{kj}) be true count for class (k). Then
+Let $c=\sum_kC_{kk}$, $s=N$, $p_k=\sum_iC_{ik}$ be predicted count for class $k$, and $t_k=\sum_jC_{kj}$ be true count for class $k$. Then
 
-\[
+$$
 MCC=\frac{cs-\sum_k p_k t_k}{\sqrt{(s^2-\sum_kp_k^2)(s^2-\sum_kt_k^2)}}.
-\]
+$$
 
 MCC ranges from -1 (total disagreement) through 0 (no correlation) to +1 (perfect predictions), when the denominator is defined.
 
 **7. ROC curve and macro ROC-AUC**
 
-At threshold (q), treat class (k) as positive and compute
+At threshold $q$, treat class $k$ as positive and compute
 
-\[
+$$
 TPR_k(q)=\frac{TP_k(q)}{TP_k(q)+FN_k(q)},\qquad
 FPR_k(q)=\frac{FP_k(q)}{FP_k(q)+TN_k(q)}.
-\]
+$$
 
-The ROC curve plots (TPR_k) against (FPR_k) as the probability threshold changes. The area and macro average are
+The ROC curve plots $TPR_k$ against $FPR_k$ as the probability threshold changes. The area and macro average are
 
-\[
+$$
 AUC_k=\int_0^1 TPR_k(FPR)\,dFPR,\qquad MacroAUC=\frac{1}{K}\sum_{k=1}^{K}AUC_k.
-\]
+$$
 
 The implementation approximates this area with trapezoids over a finite threshold grid. Metric functions guard against zero denominators; for a real-data report, document the chosen zero-division convention and include class-wise scores and sample counts.
 
