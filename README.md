@@ -69,7 +69,7 @@ The Firebase Web app configuration is included in `app/mobile/lib/firebase_optio
 
 ## Firebase Hosting deployment
 
-`firebase.json` publishes the Flutter web build from `app/mobile/build/web`. The GitHub Actions workflow builds and deploys it to the `cieq-ai-smart-classroom` Hosting site when the encrypted repository secret `FIREBASE_SERVICE_ACCOUNT` is configured. For a manual release:
+`firebase.json` publishes the Flutter web build from `app/mobile/build/web`. GitHub Actions builds the Flutter web bundle and uploads it as an artifact. Deploy through Firebase CLI with the signed-in Google account:
 
 ```bash
 cd app/mobile
@@ -80,7 +80,7 @@ firebase deploy --only hosting --project cieq-ai-smart-classroom
 
 ## Vercel backend deployment
 
-Vercel project `cieq-ai-backend` is connected to this repository with `backend/` as the root directory. Add `MONGODB_URI`, `DEVICE_API_KEY`, and `FIREBASE_SERVICE_ACCOUNT` before enabling live telemetry, device uploads, and controls. `MONGODB_DB=cieq_ai` is configured. Set `APP_ORIGIN=https://cieq-ai-smart-classroom.web.app` after Firebase Hosting is deployed. Route handlers are under `backend/app/api/`.
+Vercel project `cieq-ai-backend` is connected to this repository with `backend/` as the root directory. Add `MONGODB_URI` and `DEVICE_API_KEY` before enabling live telemetry and Pi uploads. `MONGODB_DB=cieq_ai`, `FIREBASE_PROJECT_ID`, and `APP_ORIGIN` are configured. Firebase ID tokens are verified against Google's public signing certificates; Vercel does not need a Firebase service-account key. Route handlers are under `backend/app/api/`.
 
 | Endpoint | Use |
 |---|---|
@@ -107,5 +107,5 @@ Before powering hardware, confirm the actual wiring and relay polarity. Never po
 - Firebase project and Hosting site: `cieq-ai-smart-classroom`; the Flutter Web app is registered and Hosting is ready for its first deploy.
 - Live MongoDB storage and Pi telemetry need a MongoDB Atlas URI and device API key in Vercel.
 - Vercel deployment protection is enabled for Vercel-hosted URLs. Configure public access or a custom domain before connecting a public Firebase client.
-- The Firebase Hosting workflow needs the encrypted GitHub Actions secret `FIREBASE_SERVICE_ACCOUNT` before it can publish.
+- GitHub Actions builds the Flutter bundle. Firebase Hosting deployment uses Firebase CLI under the signed-in Google account.
 
