@@ -10,7 +10,7 @@ CIEQ-AI is a Flutter application for monitoring classroom environment sensors, r
 | `backend/` | Next.js App Router API for Vercel; MongoDB telemetry and commands |
 | `pi-agent/` | Raspberry Pi sensor upload, local control policy, and cloud command polling |
 | `ml/` | Simulated scenario generation, Random Forest training, evaluation, and figures |
-| `docs/` | Methodology, metrics, deployment and hardware notes |
+| `docs/` | Full implementation guide, methodology, deployment and hardware notes |
 
 ## Dashboard screens
 
@@ -109,3 +109,6 @@ Before powering hardware, confirm the actual wiring and relay polarity. Never po
 - Vercel deployment protection is enabled for Vercel-hosted URLs. Configure public access or a custom domain before connecting a public Firebase client.
 - GitHub Actions builds the Flutter bundle. Firebase Hosting deployment uses Firebase CLI under the signed-in Google account.
 
+For the complete system methodology, API/database design, Raspberry Pi setup, model equations, evaluation metrics, dataset limits, figures, and validation plan, see [docs/full_project_documentation.md](docs/full_project_documentation.md).
+
+**Frontend URL:** Firebase Hosting has not received the first deploy yet, so there is no confirmed public Flutter frontend link. The expected default URL is `https://cieq-ai-smart-classroom.web.app`; confirm it only after `firebase deploy --only hosting --project cieq-ai-smart-classroom` succeeds. The current live service link is the backend: https://cieq-ai-backend.vercel.app.
