@@ -1,15 +1,14 @@
 import 'package:firebase_core/firebase_core.dart';
 
-/// Firebase values are public client configuration. Provide them as
-/// --dart-define values in CI after running `flutterfire configure`.
+/// Public Firebase client configuration for CIEQ-AI Smart Classroom.
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform => const FirebaseOptions(
-        apiKey: String.fromEnvironment('FIREBASE_API_KEY'),
-        appId: String.fromEnvironment('FIREBASE_APP_ID'),
-        messagingSenderId: String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID'),
-        projectId: String.fromEnvironment('FIREBASE_PROJECT_ID'),
-        authDomain: String.fromEnvironment('FIREBASE_AUTH_DOMAIN'),
-        storageBucket: String.fromEnvironment('FIREBASE_STORAGE_BUCKET'),
+        apiKey: 'AIzaSyAIsVzcocGR2FkFkYu3pWHFprCn-6G2YwQ',
+        appId: '1:1076309777563:web:769400e6ccd6a4ddecba3e',
+        messagingSenderId: '1076309777563',
+        projectId: 'cieq-ai-smart-classroom',
+        authDomain: 'cieq-ai-smart-classroom.firebaseapp.com',
+        storageBucket: 'cieq-ai-smart-classroom.firebasestorage.app',
       );
 }
 
