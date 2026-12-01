@@ -1,39 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" role="img" aria-label="Learning curve: train vs validation accuracy">
-<rect width="1000" height="520" rx="22" fill="#151a21"/>
-<text x="34.0" y="44.0" fill="#f2f3f6" font-size="20" text-anchor="start" font-family="Inter,Arial,sans-serif">Learning curve: train vs validation accuracy</text>
-<line x1="78" y1="424.0" x2="958" y2="424.0" stroke="#303741" stroke-width="1"/>
-<text x="66.0" y="428.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.0</text>
-<line x1="78" y1="356.0" x2="958" y2="356.0" stroke="#303741" stroke-width="1"/>
-<text x="66.0" y="360.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.2</text>
-<line x1="78" y1="288.0" x2="958" y2="288.0" stroke="#303741" stroke-width="1"/>
-<text x="66.0" y="292.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.4</text>
-<line x1="78" y1="220.0" x2="958" y2="220.0" stroke="#303741" stroke-width="1"/>
-<text x="66.0" y="224.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.6</text>
-<line x1="78" y1="152.0" x2="958" y2="152.0" stroke="#303741" stroke-width="1"/>
-<text x="66.0" y="156.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.8</text>
-<line x1="78" y1="84.0" x2="958" y2="84.0" stroke="#303741" stroke-width="1"/>
-<text x="66.0" y="88.0" fill="#858c98" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">1.0</text>
-<line x1="78" y1="84" x2="78" y2="424" stroke="#4a515d"/>
-<line x1="78" y1="424" x2="958" y2="424" stroke="#4a515d"/>
-<polyline points="78.0,108.7 298.0,108.3 518.0,106.7 738.0,108.8 958.0,108.1" fill="none" stroke="#ff777a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="78.0" cy="108.7" r="4" fill="#ff777a"/>
-<circle cx="298.0" cy="108.3" r="4" fill="#ff777a"/>
-<circle cx="518.0" cy="106.7" r="4" fill="#ff777a"/>
-<circle cx="738.0" cy="108.8" r="4" fill="#ff777a"/>
-<circle cx="958.0" cy="108.1" r="4" fill="#ff777a"/>
-<polyline points="78.0,113.1 298.0,112.7 518.0,109.7 738.0,109.3 958.0,110.1" fill="none" stroke="#f6bc74" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="78.0" cy="113.1" r="4" fill="#f6bc74"/>
-<circle cx="298.0" cy="112.7" r="4" fill="#f6bc74"/>
-<circle cx="518.0" cy="109.7" r="4" fill="#f6bc74"/>
-<circle cx="738.0" cy="109.3" r="4" fill="#f6bc74"/>
-<circle cx="958.0" cy="110.1" r="4" fill="#f6bc74"/>
-<text x="78.0" y="447.0" fill="#9299a5" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">20%</text>
-<text x="298.0" y="447.0" fill="#9299a5" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">40%</text>
-<text x="518.0" y="447.0" fill="#9299a5" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">60%</text>
-<text x="738.0" y="447.0" fill="#9299a5" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">80%</text>
-<text x="958.0" y="447.0" fill="#9299a5" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">100%</text>
-<line x1="70.0" y1="473" x2="94.0" y2="473" stroke="#ff777a" stroke-width="3"/>
-<text x="103.0" y="478.0" fill="#c7cbd4" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">Train</text>
-<line x1="520.0" y1="473" x2="544.0" y2="473" stroke="#f6bc74" stroke-width="3"/>
-<text x="553.0" y="478.0" fill="#c7cbd4" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">Validation</text>
+<rect width="1000" height="520" rx="22" fill="#FFFFFF"/>
+<text x="34.0" y="44.0" fill="#172033" font-size="20" text-anchor="start" font-family="Inter,Arial,sans-serif">Learning curve: train vs validation accuracy</text>
+<line x1="78" y1="424.0" x2="958" y2="424.0" stroke="#DCE3EA" stroke-width="1"/>
+<text x="66.0" y="428.0" fill="#667085" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.0</text>
+<line x1="78" y1="356.0" x2="958" y2="356.0" stroke="#DCE3EA" stroke-width="1"/>
+<text x="66.0" y="360.0" fill="#667085" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.2</text>
+<line x1="78" y1="288.0" x2="958" y2="288.0" stroke="#DCE3EA" stroke-width="1"/>
+<text x="66.0" y="292.0" fill="#667085" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.4</text>
+<line x1="78" y1="220.0" x2="958" y2="220.0" stroke="#DCE3EA" stroke-width="1"/>
+<text x="66.0" y="224.0" fill="#667085" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.6</text>
+<line x1="78" y1="152.0" x2="958" y2="152.0" stroke="#DCE3EA" stroke-width="1"/>
+<text x="66.0" y="156.0" fill="#667085" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">0.8</text>
+<line x1="78" y1="84.0" x2="958" y2="84.0" stroke="#DCE3EA" stroke-width="1"/>
+<text x="66.0" y="88.0" fill="#667085" font-size="11" text-anchor="end" font-family="Inter,Arial,sans-serif">1.0</text>
+<line x1="78" y1="84" x2="78" y2="424" stroke="#667085"/>
+<line x1="78" y1="424" x2="958" y2="424" stroke="#667085"/>
+<polyline points="78.0,108.7 298.0,108.3 518.0,106.7 738.0,108.8 958.0,108.1" fill="none" stroke="#D9485B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="78.0" cy="108.7" r="4" fill="#D9485B"/>
+<circle cx="298.0" cy="108.3" r="4" fill="#D9485B"/>
+<circle cx="518.0" cy="106.7" r="4" fill="#D9485B"/>
+<circle cx="738.0" cy="108.8" r="4" fill="#D9485B"/>
+<circle cx="958.0" cy="108.1" r="4" fill="#D9485B"/>
+<polyline points="78.0,113.1 298.0,112.7 518.0,109.7 738.0,109.3 958.0,110.1" fill="none" stroke="#B45309" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="78.0" cy="113.1" r="4" fill="#B45309"/>
+<circle cx="298.0" cy="112.7" r="4" fill="#B45309"/>
+<circle cx="518.0" cy="109.7" r="4" fill="#B45309"/>
+<circle cx="738.0" cy="109.3" r="4" fill="#B45309"/>
+<circle cx="958.0" cy="110.1" r="4" fill="#B45309"/>
+<text x="78.0" y="447.0" fill="#667085" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">20%</text>
+<text x="298.0" y="447.0" fill="#667085" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">40%</text>
+<text x="518.0" y="447.0" fill="#667085" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">60%</text>
+<text x="738.0" y="447.0" fill="#667085" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">80%</text>
+<text x="958.0" y="447.0" fill="#667085" font-size="11" text-anchor="middle" font-family="Inter,Arial,sans-serif">100%</text>
+<line x1="70.0" y1="473" x2="94.0" y2="473" stroke="#D9485B" stroke-width="3"/>
+<text x="103.0" y="478.0" fill="#243043" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">Train</text>
+<line x1="520.0" y1="473" x2="544.0" y2="473" stroke="#B45309" stroke-width="3"/>
+<text x="553.0" y="478.0" fill="#243043" font-size="11" text-anchor="start" font-family="Inter,Arial,sans-serif">Validation</text>
 </svg>
