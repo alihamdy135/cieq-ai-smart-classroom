@@ -96,7 +96,7 @@ class _LearningPainter extends CustomPainter {
       if (values.isEmpty) return;
       final path=Path();
       for(var i=0;i<values.length;i++) {
-        final x=plot.left+(values.length==1?.5:i/(values.length-1))*plot.width;
+        final x=plot.left+(values.length == 1 ? .5 : i / (values.length-1))*plot.width;
         final y=plot.bottom-values[i]*plot.height;
         if(i==0) path.moveTo(x,y); else path.lineTo(x,y);
         canvas.drawCircle(Offset(x,y),3.5,Paint()..color=c);
@@ -105,7 +105,7 @@ class _LearningPainter extends CustomPainter {
     }
     series(train,coral); series(validation,blue);
     for(var i=0;i<xs.length;i++) {
-      final x=plot.left+(xs.length==1?.5:i/(xs.length-1))*plot.width;
+      final x=plot.left+(xs.length == 1 ? .5 : i / (xs.length-1))*plot.width;
       final text=TextPainter(text:TextSpan(text:'${(xs[i]*100).round()}%',style:style),textDirection:TextDirection.ltr)..layout();
       text.paint(canvas,Offset(x-text.width/2,plot.bottom+8));
     }
