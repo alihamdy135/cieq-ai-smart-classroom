@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-const coral = Color(0xFFFF777A);
-const amber = Color(0xFFF6BC74);
-const blue = Color(0xFF91A6FF);
-const mint = Color(0xFF70D3BC);
-const chartGrid = Color(0xFF303741);
+const coral = Color(0xFFD9485B);
+const amber = Color(0xFFB45309);
+const blue = Color(0xFF3D5AAE);
+const mint = Color(0xFF177E73);
+const chartGrid = Color(0xFFDCE3EA);
+const chartBackground = Color(0xFFF8FAFC);
+const chartLabel = Color(0xFF667085);
 
 class TrendChart extends StatelessWidget {
   const TrendChart({super.key, required this.values, required this.unit, this.color = coral, this.height = 190});
@@ -15,7 +17,7 @@ class TrendChart extends StatelessWidget {
   final double height;
   @override
   Widget build(BuildContext context) => SizedBox(height: height, width: double.infinity,
-      child: CustomPaint(painter: _TrendPainter(values, unit, color, Theme.of(context).colorScheme.onSurfaceVariant)));
+      child: CustomPaint(painter: _TrendPainter(values, unit, color, chartLabel)));
 }
 
 class _TrendPainter extends CustomPainter {
@@ -33,6 +35,7 @@ class _TrendPainter extends CustomPainter {
     final minV = list.reduce((a, b) => math.min(a, b).toDouble()), maxV = list.reduce((a, b) => math.max(a, b).toDouble());
     final pad = math.max((maxV - minV) * .22, .5).toDouble();
     final lo = minV - pad, hi = maxV + pad;
+    canvas.drawRRect(RRect.fromRectAndRadius(plot, const Radius.circular(10)), Paint()..color = chartBackground);
     final grid = Paint()..color = chartGrid..strokeWidth = 1;
     final textStyle = TextStyle(color: labelColor, fontSize: 10);
     for (var i = 0; i < 4; i++) {
@@ -72,7 +75,7 @@ class LearningChart extends StatelessWidget {
   final double height;
   @override
   Widget build(BuildContext context) => SizedBox(height: height, width: double.infinity,
-      child: CustomPaint(painter: _LearningPainter(fractions, train, validation, Theme.of(context).colorScheme.onSurfaceVariant)));
+      child: CustomPaint(painter: _LearningPainter(fractions, train, validation, chartLabel)));
 }
 
 class _LearningPainter extends CustomPainter {
@@ -84,6 +87,7 @@ class _LearningPainter extends CustomPainter {
     const left = 36.0, right = 12.0, top = 12.0, bottom = 26.0;
     final plot = Rect.fromLTRB(left, top, size.width-right, size.height-bottom);
     if (plot.width <= 0 || plot.height <= 0) return;
+    canvas.drawRRect(RRect.fromRectAndRadius(plot, const Radius.circular(10)), Paint()..color = chartBackground);
     final grid = Paint()..color = chartGrid..strokeWidth = 1;
     final style = TextStyle(color: labelColor, fontSize: 9);
     for (var i=0;i<=4;i++) {
@@ -121,7 +125,7 @@ class MetricCurvesChart extends StatelessWidget {
   final double height;
   @override
   Widget build(BuildContext context) => SizedBox(height: height, width: double.infinity,
-      child: CustomPaint(painter: _MetricCurvesPainter(fractions, series, Theme.of(context).colorScheme.onSurfaceVariant)));
+      child: CustomPaint(painter: _MetricCurvesPainter(fractions, series, chartLabel)));
 }
 
 class _MetricCurvesPainter extends CustomPainter {
@@ -129,12 +133,13 @@ class _MetricCurvesPainter extends CustomPainter {
   final List<double> xs;
   final Map<String, List<double>> series;
   final Color labelColor;
-  static const colors = [coral, blue, amber, mint, Color(0xFFD18DFF), Color(0xFF75CFEB), Color(0xFFE598A1)];
+  static const colors = [coral, blue, amber, mint, Color(0xFF8750A1), Color(0xFF167A9C), Color(0xFFA8475B)];
   @override
   void paint(Canvas canvas, Size size) {
     const left=36.0,right=10.0,top=12.0,bottom=25.0;
     final plot=Rect.fromLTRB(left,top,size.width-right,size.height-bottom);
     if(plot.width<=0||plot.height<=0)return;
+    canvas.drawRRect(RRect.fromRectAndRadius(plot, const Radius.circular(10)), Paint()..color = chartBackground);
     final grid=Paint()..color=chartGrid..strokeWidth=1;
     final style=TextStyle(color:labelColor,fontSize:9);
     for(var i=0;i<=4;i++){
@@ -181,9 +186,10 @@ class _RocPainter extends CustomPainter {
     const pad=22.0;
     final plot=Rect.fromLTRB(pad,pad,size.width-pad,size.height-pad);
     if(plot.width<=0||plot.height<=0)return;
+    canvas.drawRRect(RRect.fromRectAndRadius(plot, const Radius.circular(10)), Paint()..color = chartBackground);
     final grid=Paint()..color=chartGrid..strokeWidth=1;
     for(var i=0;i<=4;i++){final t=i/4;canvas.drawLine(Offset(plot.left+t*plot.width,plot.top),Offset(plot.left+t*plot.width,plot.bottom),grid);canvas.drawLine(Offset(plot.left,plot.bottom-t*plot.height),Offset(plot.right,plot.bottom-t*plot.height),grid);}
-    canvas.drawLine(Offset(plot.left,plot.bottom),Offset(plot.right,plot.top),Paint()..color=Colors.white24..strokeWidth=1..style=PaintingStyle.stroke);
+    canvas.drawLine(Offset(plot.left,plot.bottom),Offset(plot.right,plot.top),Paint()..color=const Color(0xFF98A2B3)..strokeWidth=1..style=PaintingStyle.stroke);
     final colors=[coral,amber,blue]; var classIndex=0;
     for(final entry in curves.entries){
       final row=entry.value as Map<String,dynamic>;
@@ -211,7 +217,7 @@ class MiniBar extends StatelessWidget {
     final fraction=maxValue<=0?0.0:(value/maxValue).clamp(0.0,1.0).toDouble();
     return Padding(padding:const EdgeInsets.symmetric(vertical:7),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[Expanded(child:Text(label,style:Theme.of(context).textTheme.bodySmall)),Text('${value.toStringAsFixed(2)}$suffix',style:Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight:FontWeight.w700))]),
-      const SizedBox(height:6),ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:fraction,minHeight:7,backgroundColor:const Color(0xFF303741),color:color)),
+      const SizedBox(height:6),ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:fraction,minHeight:7,backgroundColor:const Color(0xFFE7ECF2),color:color)),
     ]));
   }
 }
