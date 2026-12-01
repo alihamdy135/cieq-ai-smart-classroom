@@ -1,30 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 560" role="img" aria-label="Test set confusion matrix">
-<rect width="720" height="560" rx="22" fill="#151a21"/>
-<text x="34.0" y="44.0" fill="#f2f3f6" font-size="20" text-anchor="start" font-family="Inter,Arial,sans-serif">Test set confusion matrix</text>
-<text x="365.0" y="94.0" fill="#c7cbd4" font-size="14" text-anchor="middle" font-family="Inter,Arial,sans-serif">Predicted class</text>
-<text x="70.0" y="296.0" fill="#c7cbd4" font-size="14" text-anchor="middle" font-family="Inter,Arial,sans-serif">Actual class</text>
-<text x="225.0" y="139.0" fill="#c7cbd4" font-size="13" text-anchor="middle" font-family="Inter,Arial,sans-serif">Good</text>
-<text x="168.0" y="212.0" fill="#c7cbd4" font-size="13" text-anchor="end" font-family="Inter,Arial,sans-serif">Good</text>
-<rect x="190" y="158" width="122" height="92" rx="12" fill="#ff777a" stroke="#303741"/>
-<text x="251.0" y="214.0" fill="#ffffff" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">407</text>
-<rect x="325" y="158" width="122" height="92" rx="12" fill="#202630" stroke="#303741"/>
-<text x="386.0" y="214.0" fill="#ffffff" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">16</text>
-<rect x="460" y="158" width="122" height="92" rx="12" fill="#202630" stroke="#303741"/>
-<text x="521.0" y="214.0" fill="#ffffff" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">7</text>
-<text x="360.0" y="139.0" fill="#c7cbd4" font-size="13" text-anchor="middle" font-family="Inter,Arial,sans-serif">Moderate</text>
-<text x="168.0" y="320.0" fill="#c7cbd4" font-size="13" text-anchor="end" font-family="Inter,Arial,sans-serif">Moderate</text>
-<rect x="190" y="266" width="122" height="92" rx="12" fill="#202630" stroke="#303741"/>
-<text x="251.0" y="322.0" fill="#ffffff" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">18</text>
-<rect x="325" y="266" width="122" height="92" rx="12" fill="#743a43" stroke="#303741"/>
-<text x="386.0" y="322.0" fill="#ffffff" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">263</text>
-<rect x="460" y="266" width="122" height="92" rx="12" fill="#202630" stroke="#303741"/>
-<text x="521.0" y="322.0" fill="#ffffff" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">9</text>
-<text x="495.0" y="139.0" fill="#c7cbd4" font-size="13" text-anchor="middle" font-family="Inter,Arial,sans-serif">Poor</text>
-<text x="168.0" y="428.0" fill="#c7cbd4" font-size="13" text-anchor="end" font-family="Inter,Arial,sans-serif">Poor</text>
-<rect x="190" y="374" width="122" height="92" rx="12" fill="#202630" stroke="#303741"/>
-<text x="251.0" y="430.0" fill="#ffffff" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">13</text>
-<rect x="325" y="374" width="122" height="92" rx="12" fill="#202630" stroke="#303741"/>
-<text x="386.0" y="430.0" fill="#ffffff" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">21</text>
-<rect x="460" y="374" width="122" height="92" rx="12" fill="#402f37" stroke="#303741"/>
-<text x="521.0" y="430.0" fill="#ffffff" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">148</text>
+<rect width="720" height="560" rx="22" fill="#FFFFFF"/>
+<text x="34.0" y="44.0" fill="#172033" font-size="20" text-anchor="start" font-family="Inter,Arial,sans-serif">Test set confusion matrix</text>
+<text x="365.0" y="94.0" fill="#243043" font-size="14" text-anchor="middle" font-family="Inter,Arial,sans-serif">Predicted class</text>
+<text x="70.0" y="296.0" fill="#243043" font-size="14" text-anchor="middle" font-family="Inter,Arial,sans-serif">Actual class</text>
+<text x="225.0" y="139.0" fill="#243043" font-size="13" text-anchor="middle" font-family="Inter,Arial,sans-serif">Good</text>
+<text x="168.0" y="212.0" fill="#243043" font-size="13" text-anchor="end" font-family="Inter,Arial,sans-serif">Good</text>
+<rect x="190" y="158" width="122" height="92" rx="12" fill="#D9485B" stroke="#DCE3EA"/>
+<text x="251.0" y="214.0" fill="#172033" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">407</text>
+<rect x="325" y="158" width="122" height="92" rx="12" fill="#F1F5F9" stroke="#DCE3EA"/>
+<text x="386.0" y="214.0" fill="#172033" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">16</text>
+<rect x="460" y="158" width="122" height="92" rx="12" fill="#F1F5F9" stroke="#DCE3EA"/>
+<text x="521.0" y="214.0" fill="#172033" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">7</text>
+<text x="360.0" y="139.0" fill="#243043" font-size="13" text-anchor="middle" font-family="Inter,Arial,sans-serif">Moderate</text>
+<text x="168.0" y="320.0" fill="#243043" font-size="13" text-anchor="end" font-family="Inter,Arial,sans-serif">Moderate</text>
+<rect x="190" y="266" width="122" height="92" rx="12" fill="#F1F5F9" stroke="#DCE3EA"/>
+<text x="251.0" y="322.0" fill="#172033" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">18</text>
+<rect x="325" y="266" width="122" height="92" rx="12" fill="#F6A9A5" stroke="#DCE3EA"/>
+<text x="386.0" y="322.0" fill="#172033" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">263</text>
+<rect x="460" y="266" width="122" height="92" rx="12" fill="#F1F5F9" stroke="#DCE3EA"/>
+<text x="521.0" y="322.0" fill="#172033" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">9</text>
+<text x="495.0" y="139.0" fill="#243043" font-size="13" text-anchor="middle" font-family="Inter,Arial,sans-serif">Poor</text>
+<text x="168.0" y="428.0" fill="#243043" font-size="13" text-anchor="end" font-family="Inter,Arial,sans-serif">Poor</text>
+<rect x="190" y="374" width="122" height="92" rx="12" fill="#F1F5F9" stroke="#DCE3EA"/>
+<text x="251.0" y="430.0" fill="#172033" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">13</text>
+<rect x="325" y="374" width="122" height="92" rx="12" fill="#F1F5F9" stroke="#DCE3EA"/>
+<text x="386.0" y="430.0" fill="#172033" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">21</text>
+<rect x="460" y="374" width="122" height="92" rx="12" fill="#FDE2E1" stroke="#DCE3EA"/>
+<text x="521.0" y="430.0" fill="#172033" font-size="18" text-anchor="middle" font-family="Inter,Arial,sans-serif">148</text>
 </svg>
