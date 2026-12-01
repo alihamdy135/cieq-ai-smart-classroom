@@ -23,7 +23,7 @@ RESULTS_DIR = ROOT / "results"
 PLOTS_DIR = RESULTS_DIR / "plots"
 FEATURES = ["temperature_c", "humidity_pct", "illuminance_lux", "noise_dba", "mq135_adc_raw", "occupied"]
 CLASSES = ["Good", "Moderate", "Poor"]
-PALETTE = ["#ff777a", "#f6bc74", "#91a6ff"]
+PALETTE = ["#D9485B", "#B45309", "#3D5AAE"]
 SEED = 42
 
 
@@ -264,24 +264,24 @@ def metrics(rows: list[dict], probs: list[list[float]]) -> dict:
     return values
 
 
-def svg_text(x: float, y: float, value: str, size: int = 14, color: str = "#c7cbd4", anchor: str = "middle") -> str:
+def svg_text(x: float, y: float, value: str, size: int = 14, color: str = "#243043", anchor: str = "middle") -> str:
     value = str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return f'<text x="{x:.1f}" y="{y:.1f}" fill="{color}" font-size="{size}" text-anchor="{anchor}" font-family="Inter,Arial,sans-serif">{value}</text>'
 
 
 def svg_start(title: str, width: int = 1000, height: int = 520) -> list[str]:
     return [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-label="{title}">',
-            f'<rect width="{width}" height="{height}" rx="22" fill="#151a21"/>',
-            svg_text(34, 44, title, 20, "#f2f3f6", "start")]
+            f'<rect width="{width}" height="{height}" rx="22" fill="#FFFFFF"/>',
+            svg_text(34, 44, title, 20, "#172033", "start")]
 
 
 def chart_axes(parts: list[str], x0: int, y0: int, w: int, h: int, y_max: float = 1.0, ticks: int = 5) -> None:
     for i in range(ticks + 1):
         yy = y0 + h - i * h / ticks
-        parts.append(f'<line x1="{x0}" y1="{yy:.1f}" x2="{x0+w}" y2="{yy:.1f}" stroke="#303741" stroke-width="1"/>')
-        parts.append(svg_text(x0 - 12, yy + 4, f"{y_max * i / ticks:.1f}", 11, "#858c98", "end"))
-    parts.append(f'<line x1="{x0}" y1="{y0}" x2="{x0}" y2="{y0+h}" stroke="#4a515d"/>')
-    parts.append(f'<line x1="{x0}" y1="{y0+h}" x2="{x0+w}" y2="{y0+h}" stroke="#4a515d"/>')
+        parts.append(f'<line x1="{x0}" y1="{yy:.1f}" x2="{x0+w}" y2="{yy:.1f}" stroke="#DCE3EA" stroke-width="1"/>')
+        parts.append(svg_text(x0 - 12, yy + 4, f"{y_max * i / ticks:.1f}", 11, "#667085", "end"))
+    parts.append(f'<line x1="{x0}" y1="{y0}" x2="{x0}" y2="{y0+h}" stroke="#667085"/>')
+    parts.append(f'<line x1="{x0}" y1="{y0+h}" x2="{x0+w}" y2="{y0+h}" stroke="#667085"/>')
 
 
 def line_svg(path: Path, title: str, x_values: list[float], series: dict[str, list[float]], y_max: float = 1.0,
@@ -306,7 +306,7 @@ def line_svg(path: Path, title: str, x_values: list[float], series: dict[str, li
     for i, xv in enumerate(x_values):
         px = x0 + (i / n) * w
         label = x_labels[i] if x_labels else str(xv)
-        parts.append(svg_text(px, y0 + h + 23, label, 11, "#9299a5"))
+        parts.append(svg_text(px, y0 + h + 23, label, 11, "#667085"))
     legend_cols = 4 if len(series) > 4 else max(1, len(series))
     legend_step = (width - 100) / legend_cols
     for j, name in enumerate(series):
@@ -314,26 +314,26 @@ def line_svg(path: Path, title: str, x_values: list[float], series: dict[str, li
         y = 478 + (j // legend_cols) * 19
         color = (colors or PALETTE)[j % len(colors or PALETTE)]
         parts.append(f'<line x1="{x}" y1="{y-5}" x2="{x+24}" y2="{y-5}" stroke="{color}" stroke-width="3"/>')
-        parts.append(svg_text(x + 33, y, name, 11, "#c7cbd4", "start"))
+        parts.append(svg_text(x + 33, y, name, 11, "#243043", "start"))
     parts.append("</svg>")
     path.write_text("\n".join(parts), encoding="utf-8")
 
 
 def matrix_svg(path: Path, matrix: list[list[int]]) -> None:
     parts = svg_start("Test set confusion matrix", 720, 560)
-    parts.append(svg_text(365, 94, "Predicted class", 14, "#c7cbd4"))
-    parts.append(svg_text(70, 296, "Actual class", 14, "#c7cbd4"))
+    parts.append(svg_text(365, 94, "Predicted class", 14, "#243043"))
+    parts.append(svg_text(70, 296, "Actual class", 14, "#243043"))
     max_v = max(max(row) for row in matrix) or 1
-    colors = ["#202630", "#402f37", "#743a43", "#ff777a"]
+    colors = ["#F1F5F9", "#FDE2E1", "#F6A9A5", "#E97875"]
     for i, name in enumerate(CLASSES):
         parts.append(svg_text(225 + i*135, 139, name, 13))
-        parts.append(svg_text(168, 212 + i*108, name, 13, "#c7cbd4", "end"))
+        parts.append(svg_text(168, 212 + i*108, name, 13, "#243043", "end"))
         for j in range(3):
             v = matrix[i][j]
             idx = min(3, int(4 * v / max_v))
             x, y = 190 + j*135, 158 + i*108
-            parts.append(f'<rect x="{x}" y="{y}" width="122" height="92" rx="12" fill="{colors[idx]}" stroke="#303741"/>')
-            parts.append(svg_text(x+61, y+56, v, 18, "#ffffff"))
+            parts.append(f'<rect x="{x}" y="{y}" width="122" height="92" rx="12" fill="{colors[idx]}" stroke="#DCE3EA"/>')
+            parts.append(svg_text(x+61, y+56, v, 18, "#172033"))
     parts.append("</svg>")
     path.write_text("\n".join(parts), encoding="utf-8")
 
@@ -345,9 +345,9 @@ def bar_svg(path: Path, title: str, labels: list[str], values: list[float], suff
     x0, y0, chart_w, gap, bar_h = 230, 100, 560, 54, 44
     for i, (label, value) in enumerate(zip(labels, values)):
         y = y0 + i * gap
-        parts.append(svg_text(x0 - 16, y+29, label, 14, "#c7cbd4", "end"))
+        parts.append(svg_text(x0 - 16, y+29, label, 14, "#243043", "end"))
         parts.append(f'<rect x="{x0}" y="{y}" width="{chart_w * value/max_v:.1f}" height="{bar_h}" rx="10" fill="{PALETTE[i%3]}"/>')
-        parts.append(svg_text(x0+chart_w*value/max_v+36, y+29, f"{value:.2f}{suffix}", 12, "#e8eaf0", "start"))
+        parts.append(svg_text(x0+chart_w*value/max_v+36, y+29, f"{value:.2f}{suffix}", 12, "#243043", "start"))
     parts.append("</svg>")
     path.write_text("\n".join(parts), encoding="utf-8")
 
@@ -361,8 +361,8 @@ def correlation_svg(path: Path, rows: list[dict]) -> None:
     means = [mean(c) for c in cols]
     stds = [math.sqrt(mean((v - m) ** 2 for v in c)) or 1 for c, m in zip(cols, means)]
     for i, name in enumerate(names):
-        parts.append(svg_text(start_x - 12, start_y + i*cell + 48, name, 11, "#c7cbd4", "end"))
-        parts.append(svg_text(start_x + i*cell + cell/2, start_y - 11, name, 10, "#c7cbd4"))
+        parts.append(svg_text(start_x - 12, start_y + i*cell + 48, name, 11, "#243043", "end"))
+        parts.append(svg_text(start_x + i*cell + cell/2, start_y - 11, name, 10, "#243043"))
     for i in range(len(FEATURES)):
         for j in range(len(FEATURES)):
             cov = mean((a-means[i])*(b-means[j]) for a,b in zip(cols[i], cols[j]))
@@ -373,7 +373,7 @@ def correlation_svg(path: Path, rows: list[dict]) -> None:
             else:
                 strength = abs(corr)
                 color = f"#{int(36+55*strength):02x}{int(42+86*strength):02x}{int(52+190*strength):02x}"
-            parts.append(f'<rect x="{x}" y="{y}" width="84" height="84" rx="10" fill="{color}" stroke="#303741"/>')
+            parts.append(f'<rect x="{x}" y="{y}" width="84" height="84" rx="10" fill="{color}" stroke="#DCE3EA"/>')
             parts.append(svg_text(x+42, y+49, f"{corr:.2f}", 13, "#ffffff"))
     parts.append("</svg>")
     path.write_text("\n".join(parts), encoding="utf-8")
@@ -474,7 +474,7 @@ def main() -> None:
               "Recall": metric_curves["macro_recall"], "Macro F1": metric_curves["macro_f1"],
               "Specificity": metric_curves["macro_specificity"], "MCC": metric_curves["matthews_correlation"],
               "ROC AUC": metric_curves["macro_roc_auc"]}, x_labels=xlabels,
-             colors=["#ff777a", "#91a6ff", "#f6bc74", "#70d3bc", "#d18dff", "#75cfeb", "#e598a1"])
+             colors=["#D9485B", "#3D5AAE", "#B45309", "#177E73", "#8750A1", "#167A9C", "#A8475B"])
     line_svg(PLOTS_DIR / "roc_curve.svg", "One-vs-rest ROC curves — held-out test split", list(range(101)),
              {name: test_metrics["roc"][name]["tpr"] for name in CLASSES}, 1.0,
              ["0.0" if i % 20 == 0 else "" for i in range(101)], ["#ff777a", "#f6bc74", "#91a6ff"])
