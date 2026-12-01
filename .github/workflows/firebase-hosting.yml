@@ -1,4 +1,4 @@
-name: Build and deploy CIEQ-AI Flutter app
+name: Build CIEQ-AI Flutter app
 
 on:
   push:
@@ -29,10 +29,10 @@ jobs:
         run: >-
           flutter build web --release
           --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      - name: Upload Firebase Hosting bundle
+        uses: actions/upload-artifact@v4
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: cieq-ai-smart-classroom
-          channelId: live
+          name: cieq-ai-flutter-web
+          path: app/mobile/build/web
+          if-no-files-found: error
 
