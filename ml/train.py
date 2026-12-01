@@ -319,6 +319,36 @@ def line_svg(path: Path, title: str, x_values: list[float], series: dict[str, li
     path.write_text("\n".join(parts), encoding="utf-8")
 
 
+
+def roc_svg(path: Path, curves: dict[str, dict]) -> None:
+    width, height = 1000, 560
+    x0, y0, w, h = 100, 84, 800, 330
+    parts = svg_start("One-vs-rest ROC curves — held-out test split", width, height)
+    chart_axes(parts, x0, y0, w, h, 1.0, 5)
+    for i in range(6):
+        value = i / 5
+        xx = x0 + value * w
+        parts.append(f'<line x1="{xx:.1f}" y1="{y0}" x2="{xx:.1f}" y2="{y0+h}" stroke="#E5EAF0" stroke-width="1"/>')
+        parts.append(svg_text(xx, y0+h+22, f"{value:.1f}", 11, "#667085"))
+    parts.append(f'<line x1="{x0}" y1="{y0+h}" x2="{x0+w}" y2="{y0}" stroke="#98A2B3" stroke-dasharray="7 6" stroke-width="2"/>')
+    colors = {"Good": "#D9485B", "Moderate": "#B45309", "Poor": "#3D5AAE"}
+    for i, (name, curve) in enumerate(curves.items()):
+        points = []
+        for fpr, tpr in zip(curve["fpr"], curve["tpr"]):
+            px = x0 + float(fpr) * w
+            py = y0 + h - float(tpr) * h
+            points.append(f"{px:.1f},{py:.1f}")
+        parts.append(f'<polyline points="{" ".join(points)}" fill="none" stroke="{colors[name]}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
+        lx, ly = 112 + i * 260, 500
+        parts.append(f'<line x1="{lx}" y1="{ly-5}" x2="{lx+26}" y2="{ly-5}" stroke="{colors[name]}" stroke-width="3"/>')
+        label = "{} (AUC {:.4f})".format(name, curve["auc"])
+        parts.append(svg_text(lx+35, ly, label, 12, "#243043", "start"))
+    parts.append(svg_text(x0+w/2, y0+h+50, "False positive rate", 13, "#243043"))
+    parts.append(f'<text x="28" y="{y0+h/2}" fill="#243043" font-size="13" text-anchor="middle" font-family="Inter,Arial,sans-serif" transform="rotate(-90 28 {y0+h/2})">True positive rate</text>')
+    parts.append("</svg>")
+    path.write_text("\n".join(parts), encoding="utf-8")
+
+
 def matrix_svg(path: Path, matrix: list[list[int]]) -> None:
     parts = svg_start("Test set confusion matrix", 720, 560)
     parts.append(svg_text(365, 94, "Predicted class", 14, "#243043"))
@@ -475,9 +505,7 @@ def main() -> None:
               "Specificity": metric_curves["macro_specificity"], "MCC": metric_curves["matthews_correlation"],
               "ROC AUC": metric_curves["macro_roc_auc"]}, x_labels=xlabels,
              colors=["#D9485B", "#3D5AAE", "#B45309", "#177E73", "#8750A1", "#167A9C", "#A8475B"])
-    line_svg(PLOTS_DIR / "roc_curve.svg", "One-vs-rest ROC curves — held-out test split", list(range(101)),
-             {name: test_metrics["roc"][name]["tpr"] for name in CLASSES}, 1.0,
-             ["0.0" if i % 20 == 0 else "" for i in range(101)], ["#ff777a", "#f6bc74", "#91a6ff"])
+    roc_svg(PLOTS_DIR / "roc_curve.svg", test_metrics["roc"])
     matrix_svg(PLOTS_DIR / "confusion_matrix.svg", test_metrics["confusion_matrix"])
     bar_svg(PLOTS_DIR / "feature_importance.svg", "Random Forest feature importance", FEATURES, importances)
     bar_svg(PLOTS_DIR / "dataset_class_distribution.svg", "Simulated dataset: class counts", CLASSES,
