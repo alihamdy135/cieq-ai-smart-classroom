@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" role="img" aria-label="Simulated dataset: class counts">
-<rect width="900" height="500" rx="22" fill="#151a21"/>
-<text x="34.0" y="44.0" fill="#f2f3f6" font-size="20" text-anchor="start" font-family="Inter,Arial,sans-serif">Simulated dataset: class counts</text>
-<text x="214.0" y="129.0" fill="#c7cbd4" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">Good</text>
-<rect x="230" y="100" width="560.0" height="44" rx="10" fill="#ff777a"/>
-<text x="826.0" y="129.0" fill="#e8eaf0" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">2861.00 rows</text>
-<text x="214.0" y="183.0" fill="#c7cbd4" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">Moderate</text>
-<rect x="230" y="154" width="377.2" height="44" rx="10" fill="#f6bc74"/>
-<text x="643.2" y="183.0" fill="#e8eaf0" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">1927.00 rows</text>
-<text x="214.0" y="237.0" fill="#c7cbd4" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">Poor</text>
-<rect x="230" y="208" width="237.2" height="44" rx="10" fill="#91a6ff"/>
-<text x="503.2" y="237.0" fill="#e8eaf0" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">1212.00 rows</text>
+<rect width="900" height="500" rx="22" fill="#FFFFFF"/>
+<text x="34.0" y="44.0" fill="#172033" font-size="20" text-anchor="start" font-family="Inter,Arial,sans-serif">Simulated dataset: class counts</text>
+<text x="214.0" y="129.0" fill="#243043" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">Good</text>
+<rect x="230" y="100" width="560.0" height="44" rx="10" fill="#D9485B"/>
+<text x="826.0" y="129.0" fill="#243043" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">2861.00 rows</text>
+<text x="214.0" y="183.0" fill="#243043" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">Moderate</text>
+<rect x="230" y="154" width="377.2" height="44" rx="10" fill="#B45309"/>
+<text x="643.2" y="183.0" fill="#243043" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">1927.00 rows</text>
+<text x="214.0" y="237.0" fill="#243043" font-size="14" text-anchor="end" font-family="Inter,Arial,sans-serif">Poor</text>
+<rect x="230" y="208" width="237.2" height="44" rx="10" fill="#3D5AAE"/>
+<text x="503.2" y="237.0" fill="#243043" font-size="12" text-anchor="start" font-family="Inter,Arial,sans-serif">1212.00 rows</text>
 </svg>
