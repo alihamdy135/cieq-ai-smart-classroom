@@ -65,22 +65,22 @@ flutter pub get
 flutter run -d chrome --dart-define=CIEQ_API_BASE_URL=http://localhost:3000/api
 ```
 
-Set Firebase client configuration with compile-time `--dart-define` values, or as the same GitHub Actions secrets listed in `docs/deployment.md`. Enable anonymous sign-in in Firebase Authentication for control commands. For Android builds, generate the Android platform files once with `flutter create . --platforms=android,web --project-name=cieq_ai_app`, then build with `flutter build apk`.
+The Firebase Web app configuration is included in `app/mobile/lib/firebase_options.dart`; these are public client settings used by the Flutter app. The default API base URL points to the deployed Vercel backend. Enable anonymous sign-in in Firebase Authentication for control commands. For Android builds, generate the Android platform files once with `flutter create . --platforms=android,web --project-name=cieq_ai_app`, then build with `flutter build apk`.
 
 ## Firebase Hosting deployment
 
-`firebase.json` publishes the Flutter web build from `app/mobile/build/web`. The GitHub Actions workflow builds and deploys it after the repository and Firebase secrets have been configured. For a manual release:
+`firebase.json` publishes the Flutter web build from `app/mobile/build/web`. The GitHub Actions workflow builds and deploys it to the `cieq-ai-smart-classroom` Hosting site when the encrypted repository secret `FIREBASE_SERVICE_ACCOUNT` is configured. For a manual release:
 
 ```bash
 cd app/mobile
 flutter build web --release --dart-define=CIEQ_API_BASE_URL=https://YOUR-VERCEL-PROJECT.vercel.app/api
 cd ../..
-firebase deploy --only hosting --project YOUR_FIREBASE_PROJECT_ID
+firebase deploy --only hosting --project cieq-ai-smart-classroom
 ```
 
 ## Vercel backend deployment
 
-Import the GitHub repository in Vercel and set the project root directory to `backend`; Vercel will detect the Next.js App Router application. Add the MongoDB, Firebase service-account, device-key and Firebase-origin environment variables before deploying. Route handlers are under `backend/app/api/`.
+Vercel project `cieq-ai-backend` is connected to this repository with `backend/` as the root directory. Add `MONGODB_URI`, `DEVICE_API_KEY`, and `FIREBASE_SERVICE_ACCOUNT` before enabling live telemetry, device uploads, and controls. `MONGODB_DB=cieq_ai` is configured. Set `APP_ORIGIN=https://cieq-ai-smart-classroom.web.app` after Firebase Hosting is deployed. Route handlers are under `backend/app/api/`.
 
 | Endpoint | Use |
 |---|---|
@@ -100,7 +100,12 @@ Install `pi-agent/requirements.txt`, configure the sensor addresses and GPIO pin
 
 Before powering hardware, confirm the actual wiring and relay polarity. Never power a 12 V fan or LED strip from Pi GPIO. The relay board is on/off only; variable speed/dimming needs rated PWM/MOSFET drivers. MQ-135 values need calibration. INMP441 amplitude is not calibrated dBA by default. One microphone cannot identify a sound’s direction; four-corner localization requires suitable synchronized corner microphones and a localization method. Details are in `docs/methodology.md`.
 
-## Current deployment blockers
+## Deployment status
 
-The workspace contained no Git repository or application source, and the connected GitHub account had no CIEQ-AI/classroom repository. No CIEQ-AI Vercel project was present. A Firebase project, MongoDB URI, repository URL and deployment secrets are not available in this workspace, so remote sync and live deployment still require the project’s actual destinations and credentials. The source and deployment workflows are prepared here without placing secrets in the repository.
+- Public source repository: https://github.com/alihamdy135/cieq-ai-smart-classroom
+- Vercel backend: https://cieq-ai-backend.vercel.app (production build ready)
+- Firebase project and Hosting site: `cieq-ai-smart-classroom`; the Flutter Web app is registered and Hosting is ready for its first deploy.
+- Live MongoDB storage and Pi telemetry need a MongoDB Atlas URI and device API key in Vercel.
+- Vercel deployment protection is enabled for Vercel-hosted URLs. Configure public access or a custom domain before connecting a public Firebase client.
+- The Firebase Hosting workflow needs the encrypted GitHub Actions secret `FIREBASE_SERVICE_ACCOUNT` before it can publish.
 
