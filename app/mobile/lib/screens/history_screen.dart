@@ -40,7 +40,13 @@ class _ReadingTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(14), decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF2B323D)))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Row(children: [Expanded(child: Text(_dateTime(reading.recordedAt), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12))), Text(reading.occupied ? 'Occupied' : 'Empty', style: TextStyle(color: reading.occupied ? const Color(0xFF70D3BC) : Colors.white54, fontSize: 10))]),
-    const SizedBox(height: 9), Wrap(spacing: 14, runSpacing: 7, children: [Text('${reading.temperatureC.toStringAsFixed(1)}°C'), Text('${reading.humidityPct.toStringAsFixed(0)}% RH'), Text('${reading.illuminanceLux.toStringAsFixed(0)} lux'), Text('${reading.noiseDbA.toStringAsFixed(0)} dBA*'), Text('ADC ${reading.mq135AdcRaw.toStringAsFixed(0)}')].map((e)=>Text(e,style:const TextStyle(color:Colors.white70,fontSize:10))).toList()),
+    const SizedBox(height: 9), Wrap(spacing: 14, runSpacing: 7, children: [
+      '${reading.temperatureC.toStringAsFixed(1)}°C',
+      '${reading.humidityPct.toStringAsFixed(0)}% RH',
+      '${reading.illuminanceLux.toStringAsFixed(0)} lux',
+      '${reading.noiseDbA.toStringAsFixed(0)} dBA*',
+      'ADC ${reading.mq135AdcRaw.toStringAsFixed(0)}',
+    ].map((e)=>Text(e,style:const TextStyle(color:Colors.white70,fontSize:10))).toList()),
   ]));
 }
 
