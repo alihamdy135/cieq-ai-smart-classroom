@@ -6,10 +6,13 @@ import '../models/telemetry.dart';
 class ApiClient {
   ApiClient({http.Client? client}) : _client = client ?? http.Client();
   final http.Client _client;
-  static const apiBase = String.fromEnvironment('CIEQ_API_BASE_URL');
+  static const apiBase = String.fromEnvironment(
+    'CIEQ_API_BASE_URL',
+    defaultValue: 'https://cieq-ai-backend.vercel.app/api',
+  );
 
   Uri _uri(String path, [Map<String, String>? query]) {
-    final root = apiBase.isEmpty ? 'http://localhost:3000/api' : apiBase.replaceFirst(RegExp(r'/$'), '');
+    final root = apiBase.replaceFirst(RegExp(r'/$'), '');
     return Uri.parse('$root$path').replace(queryParameters: query);
   }
 
