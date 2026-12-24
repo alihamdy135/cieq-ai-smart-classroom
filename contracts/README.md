@@ -8,7 +8,7 @@ The implementation specification defines `index = fan + 2*light + 4*window1 + 8*
 
 ## Mock policy compatibility
 
-The supplied `ml/rl/dummy_policy_manifest.json` uses the same 41 features and action order, so the edge adapter accepts it as a non-deployable mock. The mock module currently has a Python syntax error in its `previous` action line; the edge fallback is implemented separately so local work can continue while Agent A fixes the owned file. The mock is not a trained policy and its actions are never evidence of accuracy.
+`v1/fixtures/policy.mock.json` and `policy.golden.json` are contract snapshots of Agent A's non-deployable interface fixture and expected vectors. They keep its existing 41-feature names/order and four-action order unchanged. They are not training results, do not assert accuracy, and cannot be approved as deployable. Keeping these small fixture snapshots in `contracts/` lets the application branch test independently while Agent A's `ml/` work remains on its own branch. When Agent A updates the mock, update these snapshots only after reviewing the feature/action contract and golden vectors together.
 
 ## Provenance and time
 

@@ -370,6 +370,62 @@ class DataStatusScreen extends StatelessWidget {
   );
 }
 
+class ModelApprovalCard extends StatelessWidget {
+  const ModelApprovalCard({
+    super.key,
+    required this.version,
+    required this.manifest,
+    required this.parity,
+    required this.enabled,
+    required this.onApprove,
+  });
+  final String version;
+  final Map<String, dynamic> manifest;
+  final Map<String, dynamic> parity;
+  final bool enabled;
+  final VoidCallback onApprove;
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Staged candidate · $version',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Artifact SHA-256: ${manifest['sha256'] ?? 'missing'}',
+          style: const TextStyle(color: Colors.white60, fontSize: 10),
+        ),
+        Text(
+          'Golden parity passed: ${parity['passed'] == true ? 'yes' : 'no'} · vectors checked: ${parity['vectors_checked'] ?? 'unknown'}',
+          style: const TextStyle(color: Colors.white60, fontSize: 10),
+        ),
+        Text(
+          'Maximum absolute error: ${parity['max_absolute_error'] ?? 'unknown'}',
+          style: const TextStyle(color: Colors.white60, fontSize: 10),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: enabled ? onApprove : null,
+            icon: const Icon(Icons.verified_outlined),
+            label: const Text('Approve release metadata'),
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Approval does not download or activate this policy on the Pi.',
+          style: TextStyle(color: CieqPalette.amber, fontSize: 10),
+        ),
+      ],
+    ),
+  );
+}
+
 class _RatingSlider extends StatelessWidget {
   const _RatingSlider({
     required this.label,

@@ -17,6 +17,10 @@ export async function POST(request: Request, context: { params: Promise<{ roomId
     if (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 30 * 60_000) throw new ApiError(422, "invalid_expiry", "Command expiry must be within the next 30 minutes.");
     if (command.type === "set_mode" && command.mode === "auto" && user.role !== "admin") throw new ApiError(403, "admin_required", "Only an admin may request auto mode.");
     const db = await getDb();
+    if (command.type === "set_mode" && command.mode === "auto") {
+      const release = await db.collection("model_releases").findOne({ status: "approved", "manifest.deployable": true }, { projection: { model_version: 1 } });
+      if (!release) throw new ApiError(409, "model_not_approved", "Auto mode requires an approved deployable model manifest.");
+    }
     const device = await db.collection("devices").findOne({ room_id: roomId, revoked: { $ne: true } }, { projection: { device_id: 1 } });
     if (!device) throw new ApiError(409, "device_unavailable", "No active edge device is assigned to this room.");
     const document = { ...command, room_id: roomId, device_id: device.device_id, expires_at: new Date(expiry), status: "pending", created_at: new Date(), requested_by: createHash("sha256").update(user.uid).digest("hex").slice(0, 24), payload_sha256: stableFingerprint(command) };

@@ -15,6 +15,7 @@ class ApiClient {
     'CIEQ_ROOM_ID',
     defaultValue: 'room-001',
   );
+  String role = 'teacher';
 
   Uri _uri(String path, [Map<String, String>? query]) {
     final root = apiBase.replaceFirst(RegExp(r'/$'), '');
@@ -52,6 +53,7 @@ class ApiClient {
         .timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) throw _apiError(response);
     final body = jsonDecode(response.body) as Map<String, dynamic>;
+    role = body['role'] == 'admin' ? 'admin' : 'teacher';
     final items = body['rooms'];
     return items is List ? items.whereType<String>().toList() : const [];
   }
@@ -99,6 +101,29 @@ class ApiClient {
   Future<Map<String, dynamic>> modelInfo() async {
     final response = await _client
         .get(_uri('/v1/rooms/$roomId/model'), headers: await _headers())
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) throw _apiError(response);
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<List<Map<String, dynamic>>> adminModels() async {
+    final response = await _client
+        .get(_uri('/v1/admin/models'), headers: await _headers())
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) throw _apiError(response);
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    final releases = body['releases'];
+    return releases is List
+        ? releases.whereType<Map<String, dynamic>>().toList()
+        : const [];
+  }
+
+  Future<Map<String, dynamic>> approveModel(String modelVersion) async {
+    final response = await _client
+        .post(
+          _uri('/v1/admin/models/${Uri.encodeComponent(modelVersion)}/approve'),
+          headers: await _headers(),
+        )
         .timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) throw _apiError(response);
     return jsonDecode(response.body) as Map<String, dynamic>;

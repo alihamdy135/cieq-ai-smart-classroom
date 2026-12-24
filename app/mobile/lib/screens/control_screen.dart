@@ -7,11 +7,13 @@ class ControlScreen extends StatefulWidget {
     super.key,
     required this.online,
     required this.mode,
+    required this.isAdmin,
     required this.busy,
     required this.notice,
     required this.onSend,
   });
   final bool online, busy;
+  final bool isAdmin;
   final String mode;
   final String? notice;
   final Future<Map<String, dynamic>?> Function(Map<String, dynamic>) onSend;
@@ -29,7 +31,6 @@ class _ControlScreenState extends State<ControlScreen> {
   String? commandState;
 
   Future<void> _setMode(String value) async {
-    if (value == 'auto') return;
     final confirmed = await _confirm(
       'Change controller mode to $value? This does not directly switch a physical output.',
     );
@@ -122,7 +123,7 @@ class _ControlScreenState extends State<ControlScreen> {
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
-              children: ['shadow', 'manual', 'safe']
+              children: ['shadow', 'manual', 'safe', if (widget.isAdmin) 'auto']
                   .map(
                     (value) => ChoiceChip(
                       label: Text(value.toUpperCase()),
@@ -134,7 +135,7 @@ class _ControlScreenState extends State<ControlScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Reported device mode: ${widget.mode} · cloud ${widget.online ? 'reachable' : 'offline'}',
+              'Reported device mode: ${widget.mode} · cloud ${widget.online ? 'reachable' : 'offline'}. Auto requests are admin-only and still require Pi validation.',
               style: const TextStyle(color: Colors.white54, fontSize: 10),
             ),
           ],

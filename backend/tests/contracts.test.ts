@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import eventFixture from "../../contracts/v1/fixtures/telemetry.simulated.json";
-import policyManifest from "../../ml/rl/dummy_policy_manifest.json";
+import policyManifest from "../../contracts/v1/fixtures/policy.mock.json";
 import { ACTION_ORDER, EventSchema, PolicyManifestSchema } from "../lib/contracts";
 
 test("the action vector order remains the specification order", () => {
@@ -14,9 +14,10 @@ test("the simulated event fixture validates without coercing missing hardware st
   assert.deepEqual(event.payload.actual_action, [0, 0, null, null]);
 });
 
-test("the shared Agent A mock manifest keeps all feature names and order", () => {
+test("the shared non-deployable mock manifest keeps all feature names and order", () => {
   const parsed = PolicyManifestSchema.safeParse(policyManifest);
   assert.equal(parsed.success, true);
+  assert.equal(policyManifest.deployable, false);
 });
 
 test("event IDs cannot be replayed with a malformed action or extra envelope fields", () => {

@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "action_order": ["fan", "light", "window1", "window2"],
+  "vectors": [
+    {
+      "name": "cool_and_dim",
+      "observation": [0.15,0.6,0.5,0.05,0.2,0.4,0.4,0.2,0,1,0,1,0.2,0.2,0.5,0.2,0.2,0.2,0.65,0.72,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0],
+      "expected_action": [0,1,0,0]
+    },
+    {
+      "name": "hot_bright_high_gas",
+      "observation": [0.9,0.6,0.5,0.8,0.9,0.4,0.4,0.8,0,1,0,1,0.2,0.2,0.5,0.2,0.2,0.2,0.65,0.72,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0],
+      "expected_action": [1,0,1,1]
+    },
+    {
+      "name": "missing_sensors_hold_last_action",
+      "observation": [0.9,0.6,0.5,0.8,0.9,0.4,0.4,0.8,0,1,0,1,0.2,0.2,0.5,0.2,0.2,0.2,0.65,0.72,1,0,0,0,0,1,1,0,0,1,1,1,1,1,1,1,0,0,0,0,0],
+      "expected_action": [1,0,0,0]
+    },
+    {
+      "name": "canonical_v1_json_input",
+      "observation": {
+        "temperature_c": 24.2,
+        "humidity_pct": 49.0,
+        "pressure_hpa": 1012.0,
+        "light_lux": 410.0,
+        "gas_index": 0.25,
+        "noise_left_dbfs": -36.0,
+        "noise_right_dbfs": -39.0,
+        "motion_recent": true,
+        "occupancy_state": "unknown",
+        "quality": {
+          "temperature_c": "ok", "humidity_pct": "ok", "pressure_hpa": "ok",
+          "light_lux": "ok", "gas_index": "ok", "noise_left_dbfs": "ok",
+          "noise_right_dbfs": "ok", "motion_recent": "ok"
+        }
+      },
+      "context": {
+        "temperature_target_c": 24.0, "temperature_tolerance_c": 2.0,
+        "humidity_target_pct": 50.0, "humidity_tolerance_pct": 10.0,
+        "light_target_lux": 400.0, "light_tolerance_lux": 100.0,
+        "gas_index_limit": 0.65, "noise_limit_dbfs": -28.0,
+        "previous_action": [0,0,0,0], "actuator_available": [1,1,1,1],
+        "dwell_steps_remaining": [0,0,0,0], "mode": "shadow"
+      },
+      "expected_action": [0,0,0,0]
+    }
+  ]
+}

@@ -14,6 +14,16 @@ const StageSchema = z.object({
   parity: z.object({ passed: z.literal(true), vectors_checked: z.number().int().min(1000), max_absolute_error: z.number().finite().min(0).max(0.00001) }).strict(),
 }).strict();
 
+export async function GET(request: Request) {
+  try {
+    await requireRoomUser(request, "__admin__", ["admin"]);
+    const releases = await (await getDb()).collection("model_releases")
+      .find({ status: { $in: ["staged", "approved"] } }, { projection: { model_version: 1, status: 1, manifest: 1, parity: 1, staged_at: 1, approved_at: 1 } })
+      .sort({ staged_at: -1 }).limit(20).toArray();
+    return apiResponse({ releases }, 200, request);
+  } catch (error) { return errorResponse(request, error); }
+}
+
 export async function POST(request: Request) {
   try {
     const user = await requireRoomUser(request, "__admin__", ["admin"]);

@@ -46,9 +46,9 @@ class ContractTests(unittest.TestCase):
             encode_dqn_action([0, 2, 0, 0])
 
     def test_existing_mock_manifest_matches_frozen_contract(self):
-        manifest = json.loads((ROOT / "ml/rl/dummy_policy_manifest.json").read_text())
+        manifest = json.loads((ROOT / "contracts/v1/fixtures/policy.mock.json").read_text())
         validate_manifest(manifest)
-        failures = verify_golden_vectors(manifest, ROOT / "ml/rl/golden_vectors.json")
+        failures = verify_golden_vectors(manifest, ROOT / "contracts/v1/fixtures/policy.golden.json")
         self.assertEqual([], failures)
 
 

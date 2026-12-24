@@ -19,7 +19,9 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
       online: lastSeen !== null && Date.now() - lastSeen.getTime() <= 90_000,
       last_contact_at: lastSeen?.toISOString() || null,
       last_ack_at: device?.last_ack_at ? new Date(device.last_ack_at).toISOString() : null,
-      queued_records: Number.isInteger(device?.pending_event_count) ? device.pending_event_count : null,
+      queued_records: typeof device?.pending_event_count === "number" && Number.isInteger(device.pending_event_count)
+        ? device.pending_event_count
+        : null,
       pending_commands: pendingCommands,
       mode: state?.mode || device?.mode || "shadow",
       actual_action: state?.actual_action || null,

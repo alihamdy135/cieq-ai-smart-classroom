@@ -136,6 +136,7 @@ class _DashboardShellState extends State<DashboardShell>
   Map<String, dynamic> _device = {};
   Map<String, dynamic> _settings = {};
   Map<String, dynamic> _model = {};
+  List<Map<String, dynamic>> _adminModels = [];
   bool _online = false;
   bool _busyCommand = false;
   bool _refreshing = false;
@@ -262,6 +263,14 @@ class _DashboardShellState extends State<DashboardShell>
         final value = await _api.modelInfo();
         if (mounted) setState(() => _model = value);
       } catch (_) {}
+      if (_api.role == 'admin') {
+        try {
+          final value = await _api.adminModels();
+          if (mounted) setState(() => _adminModels = value);
+        } catch (_) {}
+      } else if (mounted) {
+        setState(() => _adminModels = []);
+      }
       await _retryQueuedCommand(prefs);
     } catch (error) {
       if (mounted)
@@ -390,6 +399,49 @@ class _DashboardShellState extends State<DashboardShell>
       );
   }
 
+  Future<void> _approveModel(String version) async {
+    if (_mock || _api.role != 'admin' || !_online) return;
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Approve model release metadata?'),
+            content: Text(
+              'Approve $version after reviewing the manifest and parity evidence? This does not download or activate it on the Pi.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Approve metadata'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed) return;
+    setState(() {
+      _busyCommand = true;
+      _notice = null;
+    });
+    try {
+      final result = await _api.approveModel(version);
+      if (mounted)
+        setState(
+          () => _notice =
+              'Model ${result['model_version']} status: ${result['status']}. Pi activation remains separately gated.',
+        );
+      await _refresh();
+    } catch (error) {
+      if (mounted) setState(() => _notice = 'Model approval failed: $error');
+    } finally {
+      if (mounted) setState(() => _busyCommand = false);
+    }
+  }
+
   Widget _page() {
     switch (_selected) {
       case 1:
@@ -408,9 +460,27 @@ class _DashboardShellState extends State<DashboardShell>
         return DataStatusScreen(
           title: 'Model & release',
           subtitle:
-              'Read-only approved release information. This page does not display policy accuracy as classroom quality.',
+              'Approved release metadata and parity evidence. These values do not describe classroom score or model accuracy.',
           data: _model,
           children: [
+            if (_api.role == 'admin') ...[
+              const SizedBox(height: 12),
+              for (final release in _adminModels.where(
+                (item) => item['status'] == 'staged',
+              ))
+                ModelApprovalCard(
+                  version: release['model_version']?.toString() ?? 'unknown',
+                  manifest: release['manifest'] is Map
+                      ? Map<String, dynamic>.from(release['manifest'] as Map)
+                      : const {},
+                  parity: release['parity'] is Map
+                      ? Map<String, dynamic>.from(release['parity'] as Map)
+                      : const {},
+                  enabled: _online && !_mock && !_busyCommand,
+                  onApprove: () =>
+                      _approveModel(release['model_version']?.toString() ?? ''),
+                ),
+            ],
             const SizedBox(height: 12),
             const _InfoPanel(
               text:
@@ -422,6 +492,7 @@ class _DashboardShellState extends State<DashboardShell>
         return ControlScreen(
           online: _online,
           mode: _device['mode']?.toString() ?? 'shadow',
+          isAdmin: _api.role == 'admin',
           busy: _busyCommand,
           notice: _notice,
           onSend: _sendCommand,
