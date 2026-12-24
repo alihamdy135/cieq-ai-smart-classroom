@@ -1,0 +1,20 @@
+{
+  "bmp280_address": "0x76",
+  "bh1750_address": "0x23",
+  "ads1115_address": "0x48",
+  "pca9685_address": "0x40",
+  "alsa_capture_device": "default",
+  "noise_duration_seconds": 1.0,
+  "noise_calibration_version": null,
+  "gas_baseline_v": null,
+  "gas_span_v": null,
+  "gas_calibration_version": null,
+  "motion_recent_seconds": 300,
+  "relay_active_low": null,
+  "relay_interface_verified": false,
+  "buzzer_npn_count": 2,
+  "limit_switches_present": {},
+  "pca_output_enable_safe": false,
+  "servo_min_pulse_us": null,
+  "servo_max_pulse_us": null
+}

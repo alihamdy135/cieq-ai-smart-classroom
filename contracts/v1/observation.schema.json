@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cieq-ai.invalid/contracts/v1/observation.schema.json",
+  "title": "CIEQ physical observation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["temperature_c", "humidity_pct", "pressure_hpa", "light_lux", "gas_index", "noise_left_dbfs", "noise_right_dbfs", "motion_recent", "occupancy_state", "quality"],
+  "properties": {
+    "temperature_c": { "$ref": "#/$defs/measurement" },
+    "humidity_pct": { "$ref": "#/$defs/measurement" },
+    "pressure_hpa": { "$ref": "#/$defs/measurement" },
+    "light_lux": { "$ref": "#/$defs/measurement" },
+    "gas_index": { "$ref": "#/$defs/measurement" },
+    "gas_adc_voltage_v": { "$ref": "#/$defs/measurement" },
+    "noise_left_dbfs": { "$ref": "#/$defs/measurement" },
+    "noise_right_dbfs": { "$ref": "#/$defs/measurement" },
+    "motion_recent": { "type": ["boolean", "null"] },
+    "occupancy_state": { "enum": ["occupied_recent_motion", "no_recent_motion", "unknown"] },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["temperature_c", "humidity_pct", "pressure_hpa", "light_lux", "gas_index", "noise_left_dbfs", "noise_right_dbfs", "motion_recent"],
+      "properties": {
+        "temperature_c": { "$ref": "#/$defs/quality" },
+        "humidity_pct": { "$ref": "#/$defs/quality" },
+        "pressure_hpa": { "$ref": "#/$defs/quality" },
+        "light_lux": { "$ref": "#/$defs/quality" },
+        "gas_index": { "$ref": "#/$defs/quality" },
+        "noise_left_dbfs": { "$ref": "#/$defs/quality" },
+        "noise_right_dbfs": { "$ref": "#/$defs/quality" },
+        "motion_recent": { "$ref": "#/$defs/quality" }
+      }
+    },
+    "sensor_metadata": {
+      "type": "object",
+      "description": "Per sensor sample time, source, calibration version, and age in milliseconds.",
+      "additionalProperties": { "$ref": "#/$defs/sensor_metadata" }
+    }
+  },
+  "$defs": {
+    "measurement": { "type": ["number", "null"] },
+    "quality": { "enum": ["ok", "stale", "missing", "out_of_range", "uncalibrated", "error"] },
+    "sensor_metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sampled_at", "age_ms", "calibration_version", "source"],
+      "properties": {
+        "sampled_at": { "type": "string", "format": "date-time" },
+        "age_ms": { "type": "integer", "minimum": 0 },
+        "calibration_version": { "type": ["string", "null"], "maxLength": 80 },
+        "source": { "type": ["string", "null"], "maxLength": 80 }
+      }
+    }
+  }
+}

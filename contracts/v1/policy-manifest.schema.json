@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cieq-ai.invalid/contracts/v1/policy-manifest.schema.json",
+  "title": "CIEQ policy manifest",
+  "description": "Artifact metadata. Runtime validation additionally requires observation_order to match policy-features.json byte-for-byte and action_order to equal [fan, light, window1, window2].",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema_version", "policy_api_version", "model_version", "deployable", "observation_order", "action_order"],
+  "properties": {
+    "schema_version": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "policy_api_version": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "model_id": { "type": "string", "maxLength": 128 },
+    "model_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "algorithm": { "type": "string", "maxLength": 80 },
+    "architecture": { "type": "string", "maxLength": 120 },
+    "activation": { "enum": ["relu", "tanh", "identity"] },
+    "deployable": { "type": "boolean" },
+    "source": { "type": "string", "maxLength": 80 },
+    "observation_order": { "type": "array", "minItems": 41, "maxItems": 41, "items": { "type": "string", "minLength": 1 } },
+    "action_order": { "const": ["fan", "light", "window1", "window2"] },
+    "action_encoding": {
+      "type": "object",
+      "properties": {
+        "cardinalities": { "const": [2, 2, 2, 2] },
+        "dqn_index_formula": { "const": "fan + 2*light + 4*window1 + 8*window2" }
+      }
+    },
+    "weights": { "type": "array", "items": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } } },
+    "biases": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
+    "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "golden_vectors_file": { "type": "string", "maxLength": 200 },
+    "training_dataset_version": { "type": "string", "maxLength": 128 },
+    "simulator_version": { "type": "string", "maxLength": 128 },
+    "evaluation_report": { "type": "object" },
+    "created_at": { "type": "string", "format": "date-time" }
+  }
+}

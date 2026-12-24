@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cieq-ai.invalid/contracts/v1/event.schema.json",
+  "title": "CIEQ immutable event envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "device_id", "room_id", "event_id", "event_type", "observed_at", "clock_synced", "source", "session_id", "payload"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "device_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "room_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "enum": ["telemetry", "decision", "health", "command_ack"] },
+    "observed_at": { "type": "string", "format": "date-time" },
+    "clock_synced": { "type": "boolean" },
+    "source": { "enum": ["physical", "simulated", "replay"] },
+    "session_id": { "type": "string", "format": "uuid" },
+    "payload": { "type": "object", "minProperties": 1, "maxProperties": 32 }
+  }
+}

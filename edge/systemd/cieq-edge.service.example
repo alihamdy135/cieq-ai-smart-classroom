@@ -1,0 +1,36 @@
+[Unit]
+Description=CIEQ-AI local edge shadow collector
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=cieq-edge
+Group=cieq-edge
+SupplementaryGroups=i2c gpio audio
+WorkingDirectory=/opt/cieq
+EnvironmentFile=/etc/cieq/edge.env
+Environment=CIEQ_DB_PATH=/var/lib/cieq/edge.sqlite3
+Environment=CIEQ_MODE=mock
+ExecStart=/opt/cieq/venv/bin/python -m edge.cieq run --sample-interval 5 --log-interval 10 --control-interval 60 --sync-interval 45
+Restart=on-failure
+RestartSec=5s
+StateDirectory=cieq
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/cieq
+LockPersonality=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
