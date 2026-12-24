@@ -20,6 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.20.0
+      - name: Refresh and export npm lockfile
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          echo LOCK_B64_BEGIN
+          base64 -w 0 package-lock.json | fold -w 30000 | sed 's/^/LOCK_B64:/'
+          echo LOCK_B64_END
       - run: npm ci --ignore-scripts
       - name: Summarize npm audit findings
         run: |

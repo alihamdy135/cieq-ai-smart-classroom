@@ -41,7 +41,7 @@ export const ObservationSchema = z.object({
     noise_right_dbfs: quality,
     motion_recent: quality,
   }).strict(),
-  sensor_metadata: z.record(z.object({
+  sensor_metadata: z.record(z.string(), z.object({
     sampled_at: z.string().datetime({ offset: true }),
     age_ms: z.number().int().nonnegative(),
     calibration_version: z.string().max(80).nullable(),
@@ -59,29 +59,29 @@ export const EventSchema = z.object({
   clock_synced: z.boolean(),
   source: z.enum(["physical", "simulated", "replay"]),
   session_id: z.string().uuid(),
-  payload: z.record(z.unknown()).refine((v) => Object.keys(v).length > 0, "payload must not be empty"),
+  payload: z.record(z.string(), z.unknown()).refine((v) => Object.keys(v).length > 0, "payload must not be empty"),
 }).strict().superRefine((event, ctx) => {
   if (event.event_type !== "telemetry") return;
   const observation = ObservationSchema.safeParse(event.payload.observation);
   if (!observation.success) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["payload", "observation"], message: "invalid canonical observation" });
+    ctx.addIssue({ code: "custom", path: ["payload", "observation"], message: "invalid canonical observation" });
   }
   if (event.payload.score_pct !== null && (typeof event.payload.score_pct !== "number" || !Number.isFinite(event.payload.score_pct) || event.payload.score_pct < 0 || event.payload.score_pct > 100)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["payload", "score_pct"], message: "score_pct must be null or 0..100" });
+    ctx.addIssue({ code: "custom", path: ["payload", "score_pct"], message: "score_pct must be null or 0..100" });
   }
   const coverage = event.payload.score_coverage_pct;
   if (typeof coverage !== "number" || !Number.isFinite(coverage) || coverage < 0 || coverage > 100) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["payload", "score_coverage_pct"], message: "score coverage must be 0..100" });
+    ctx.addIssue({ code: "custom", path: ["payload", "score_coverage_pct"], message: "score coverage must be 0..100" });
   }
   if (event.payload.actual_action !== undefined && !ActualActionSchema.safeParse(event.payload.actual_action).success) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["payload", "actual_action"], message: "actual_action must be four binary-or-unknown values in frozen order" });
+    ctx.addIssue({ code: "custom", path: ["payload", "actual_action"], message: "actual_action must be four binary-or-unknown values in frozen order" });
   }
   if (event.payload.dimensions_pct !== undefined) {
     const dimensions = z.object({ thermal: finiteNullable, humidity: finiteNullable, light: finiteNullable, gas: finiteNullable, noise: finiteNullable }).strict().safeParse(event.payload.dimensions_pct);
     if (!dimensions.success) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["payload", "dimensions_pct"], message: "dimensions_pct must contain bounded five-domain score values" });
+      ctx.addIssue({ code: "custom", path: ["payload", "dimensions_pct"], message: "dimensions_pct must contain bounded five-domain score values" });
     } else if (Object.values(dimensions.data).some((value) => value !== null && (value < 0 || value > 100))) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["payload", "dimensions_pct"], message: "dimensions_pct values must be from 0 to 100 or null" });
+      ctx.addIssue({ code: "custom", path: ["payload", "dimensions_pct"], message: "dimensions_pct values must be from 0 to 100 or null" });
     }
   }
 });
@@ -96,10 +96,10 @@ export const PolicyManifestSchema = z.object({
   sha256: z.string().regex(/^[a-f\d]{64}$/i).optional(),
 }).passthrough().superRefine((manifest, ctx) => {
   if (JSON.stringify(manifest.observation_order) !== JSON.stringify(POLICY_FEATURES)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["observation_order"], message: "policy feature order mismatch" });
+    ctx.addIssue({ code: "custom", path: ["observation_order"], message: "policy feature order mismatch" });
   }
   if (manifest.deployable && !manifest.sha256) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["sha256"], message: "deployable model requires a SHA-256" });
+    ctx.addIssue({ code: "custom", path: ["sha256"], message: "deployable model requires a SHA-256" });
   }
 });
 
