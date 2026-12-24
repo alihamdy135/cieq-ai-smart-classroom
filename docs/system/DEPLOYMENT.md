@@ -2,13 +2,13 @@
 
 ## Tool versions
 
-The intended CI versions are Node `24.20.0` (`.nvmrc`), Flutter `3.50.0` and Dart `3.10` (`.flutter-version`), and Python `3.11.11` in `.github/workflows/ci.yml`. Direct npm and pub dependency versions are exact in `backend/package.json` and `app/mobile/pubspec.yaml`. Dependency lockfiles could not be generated in this laptop environment because npm and pub registries did not resolve; the CI workflows currently use `npm install` and `flutter pub get` pending an online run that can produce reviewed lockfiles.
+The CI versions are Node `24.20.0` (`.nvmrc`), Flutter `3.50.0` and Dart `3.10` (`.flutter-version`), and Python `3.11.11`. Backend dependencies are exact in `backend/package.json` with a committed `package-lock.json`; Flutter dependencies use the committed `pubspec.lock`. CI restores npm with `npm ci` and runs an audit gate.
 
 ## CI
 
 `.github/workflows/ci.yml` checks backend TypeScript/tests/build, edge Python tests/compile/status, and a simulated Flutter web/APK build. `.github/workflows/firebase-hosting.yml` validates Flutter, then builds pull-request previews only when a separate preview API/Firebase project is configured. Production hosting is additionally gated by `CIEQ_FIREBASE_PRODUCTION_APPROVED=true` and the `firebase-production` GitHub environment. Environment variables and Firebase service-account credentials must be configured in GitHub; no secret is stored here.
 
-The current worktree does not contain an observed CI run. Treat these workflow definitions as authored, not verified.
+GitHub Actions run 13 passed all three jobs on commit `933c9a27ec1556a316b05603bb023e89be84eed9`: backend typecheck/tests/production build and npm audit (0 vulnerabilities), edge tests/compile, and Flutter analyzer/widget tests/web/APK builds. The APK artifact is attached to the run. This verifies builds and unit checks, not live MongoDB/Firebase integration, Pi hardware, or a deployment.
 
 ## Vercel and Atlas procedure
 

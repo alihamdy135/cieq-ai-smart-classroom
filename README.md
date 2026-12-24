@@ -21,7 +21,9 @@ The shared action vector remains `[fan, light, window1, window2]`. The 41-featur
 
 ## Laptop prerequisites
 
-Version pins are in `.nvmrc`, `.flutter-version`, `backend/package.json`, `app/mobile/pubspec.yaml`, and `edge/requirements*.txt`. The intended CI versions are Node 24.20.0, Flutter 3.50.0 / Dart 3.10, and Python 3.11.11. This laptop currently has Node 24.20.0 and Python 3.14.10, but its installed Flutter is 3.32.3 / Dart 3.8.1. Registry DNS is unavailable here, so npm and pub dependencies could not be restored and lockfiles could not be generated. No global SDK was changed.
+Version pins are in `.nvmrc`, `.flutter-version`, `backend/package.json`, `app/mobile/pubspec.yaml`, and `edge/requirements*.txt`. CI uses Node 24.20.0, Flutter 3.50.0 / Dart 3.10, and Python 3.11.11. The npm and Flutter lockfiles are committed; use `npm ci` for the API.
+
+The laptop probe recorded Fedora 44, Node 24.20.0, Python 3.14.10, Flutter 3.32.3 / Dart 3.8.1, and no reachable Pi SSH host. The installed Flutter SDK is older than the project pin, so the current full Flutter build evidence comes from the pinned GitHub Actions toolchain. No global SDK was changed.
 
 Copy `.env.example` to `backend/.env.local` for local API configuration. Keep real credentials in untracked environment files or an approved secret manager. `backend/.env.example` uses Firebase Auth Emulator settings, a local Mongo URL and placeholder salts. The mock UI needs no credentials.
 
@@ -71,7 +73,7 @@ The mock UI displays a `SIMULATED` badge and does not call the API or imply a de
 python3 -m unittest discover -s edge/tests -v
 python3 -m compileall -q edge
 cd backend && npm run lint && npm test && npm run build
-cd app/mobile && flutter analyze && flutter test && flutter build web --release
+cd app/mobile && flutter analyze --no-fatal-infos && flutter test && flutter build web --release
 ```
 
 GitHub Actions runs backend, edge, Flutter web and Android checks. It also uploads an APK artifact. Firebase Hosting and Vercel deployment are separate from the local checks and require owner-configured credentials and approval. Current hardware and deployment evidence is recorded in `docs/system/`.

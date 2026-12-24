@@ -14,7 +14,7 @@ The application/API/edge layers consume the existing 41-input order and keep the
 
 ## What was actually checked
 
-Python edge unit tests pass, including policy fixture/golden parity, null sensor values, action shape, safety eligibility, persistent outbox, replay conflict, restart recovery, retry timing and a mocked HTTP partial-ack path. Python compileall passes. Dart formatting completed after fixing parse errors. Full Flutter analysis/tests/build and backend lint/tests/build could not run because the installed Flutter/Dart SDK is older than the project pin and npm/pub DNS is unavailable. Docker daemon access was denied. No GitHub CI result, Mongo/Firebase integration, hardware test, or deployment was verified.
+Python edge unit tests (13) and compileall pass locally. GitHub Actions run 13 passes backend lint/tests/build, npm audit, edge checks, Flutter analysis/tests, web release build and Android APK build. npm audit reports zero vulnerabilities. The laptop Flutter SDK is older than the project pin; the pinned CI toolchain supplied current build evidence. The API tests do not exercise a live database. No Mongo/Firebase emulator integration, hardware test, or deployment was verified.
 
 ## Integration blockers and owners
 
@@ -23,7 +23,7 @@ Python edge unit tests pass, including policy fixture/golden parity, null sensor
 | `ml/rl/mock_policy.py` syntax issue and DQN index parity | Agent A; keep 41 feature labels/order and action array order fixed |
 | Physical Pi unreachable; missing two NPN stages and one limit switch; relay interface unknown | Hardware owner and supervised operator |
 | Pi inbound command executor/idempotent actual ack not connected to runtime | Edge/integrator follow-up after hardware readiness |
-| npm/pub lockfiles and package-dependent local checks absent | Restore registry access, run pinned CI toolchains, review lockfiles |
+| Local SDK and emulator mismatch | Use the pinned CI toolchain; run isolated MongoDB/Firebase emulator integration before claiming live integration |
 | Local folder has no usable Git metadata and the laptop `gh` token is invalid | Changes are being committed through the connected GitHub integration on the existing feature branch; owner/integrator review and CI remain |
 | Firebase/Vercel/Atlas credentials and production approval not verified | Owner; configure isolated preview credentials and approve any cost-bearing promotion |
 

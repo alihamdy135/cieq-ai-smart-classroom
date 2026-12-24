@@ -24,32 +24,32 @@ There is a discrete DQN index discrepancy between the written contract and Agent
 |---|---|---|
 | Edge contract, fixture and SQLite | `python3 -m unittest discover -s edge/tests -v` | 13 local tests pass |
 | Edge Python syntax | `python3 -m compileall -q edge` | Pass |
-| Backend typecheck, unit tests and build | Dependencies not restored; npm registry DNS failed | Not run |
-| Flutter analyzer, widget tests, web and APK builds | Installed SDK is Flutter 3.32.3 / Dart 3.8.1; project targets Flutter 3.50.0 / Dart 3.10; pub registry DNS failed | Not run |
-| MongoDB/Firebase emulator integration | Docker API access denied; Firebase CLI/emulator dependencies unavailable | Not run |
+| Backend typecheck, unit tests and build | [GitHub Actions run 13](https://github.com/alihamdy135/cieq-ai-smart-classroom/actions/runs/51660807068) | Pass; npm audit reports 0 vulnerabilities |
+| Flutter analyzer, widget tests, web and APK builds | [GitHub Actions run 13](https://github.com/alihamdy135/cieq-ai-smart-classroom/actions/runs/51660807068) | Pass; Android APK artifact uploaded |
+| MongoDB/Firebase emulator integration | No isolated emulator/project was available | Not run; API contract tests do not prove database integration |
 | Raspberry Pi / Wi-Fi / I2C / I2S | Pi hostnames did not resolve and SSH was not reachable | Not tested |
 | Physical outputs | Outputs are gated and not connected to the runtime | Not actuated |
-| Vercel / Firebase Hosting | CLI authentication and deployment credentials not verified | Not deployed |
+| Vercel / Firebase Hosting | Deployment credentials and production approval not verified | Not deployed |
 
-The laptop Flutter SDK copy used for formatting was placed under `/tmp/cieq-flutter-sdk`; it was not installed globally. Flutter formatting parsed all app source after two syntax fixes. Package-dependent analysis and builds remain unverified. npm and pub lockfiles could not be generated offline.
+The laptop Flutter SDK is Flutter 3.32.3 / Dart 3.8.1, while CI uses the project pin Flutter 3.50.0 / Dart 3.10. The npm and pub lockfiles are committed and the pinned CI dependency restore/build completed. The APK artifact is available from the linked Actions run until its stated expiration.
 
 ## Remaining integration work
 
 1. Agent A to repair its mock module syntax, resolve the DQN integer mapping, and provide a deployable artifact, manifest, checksum, and golden vectors. Keep the 41 input names and action array order unchanged.
 2. Add a Pi command executor that persists idempotency, checks expiry and local mode, invokes the safety guard, and writes separate proposal/allowed/actual acknowledgement records. The existing API poll and ack routes do not mean the Pi currently applies cloud commands.
 3. Add live sensor and `RaspberryPiOutputs` commissioning tests only after the Pi, missing protection parts, relay interface, measured motor endpoints, and a supervisor are available. Current runtime never dispatches to these output drivers.
-4. Restore Node 24.20 and Flutter 3.50 dependencies, generate and commit npm/pub lockfiles, and run the full CI matrix.
+4. Run authenticated API integration checks against isolated MongoDB and Firebase Auth Emulator projects; record test evidence.
 5. Test authenticated integration against isolated MongoDB and Firebase Auth Emulator projects, then request owner approval before any paid or production deployment.
 
 ## Phase checklist
 
 | Phase | State |
 |---|---|
-| 0 Local stack and shared contract | Partially implemented; local dependency restore and emulator run blocked |
+| 0 Local stack and shared contract | Contract, fixtures, mock modes and CI dependency locks verified; local Mongo/Firebase emulators not run |
 | 1 Pi OS and Wi-Fi | Blocked on Pi reachability |
 | 2 Drivers and safety | Fake sensors and safe arbitration implemented; physical drivers uncommissioned; command execution not wired |
 | 3 Local dataset and sync | SQLite outbox and batch sync implemented; config/model download and inbound command executor remain |
-| 4 Next.js API and Atlas | Routes and schemas implemented; backend tests and DB integration not run |
-| 5 Flutter app | Screens and mock mode implemented; analyzer/build/widget evidence blocked |
-| 6 CI and deployment | CI/workflows authored; GitHub commit, secrets, hosting and production verification remain |
+| 4 Next.js API and Atlas | Routes, schemas and CI tests pass; isolated Mongo/Firebase integration not run |
+| 5 Flutter app | Screens and mock mode implemented; analyzer, widget tests, web and APK CI builds pass |
+| 6 CI and deployment | GitHub CI passes; hosting credentials and production verification remain blocked |
 | 7 Model integration and final system | Mock contract adapter present; deployable Agent A release and end-to-end physical test remain |
