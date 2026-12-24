@@ -1,6 +1,11 @@
-name: Build CIEQ-AI Flutter app
+name: Flutter Firebase Hosting
 
 on:
+  pull_request:
+    paths:
+      - "app/mobile/**"
+      - "firebase.json"
+      - ".github/workflows/firebase-hosting.yml"
   push:
     branches: [main]
     paths:
@@ -9,30 +14,103 @@ on:
       - ".github/workflows/firebase-hosting.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: 3.50.0
           channel: stable
           cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install Flutter packages
+      - run: flutter pub get
         working-directory: app/mobile
-        run: flutter pub get
-      - name: Build Flutter web app
+      - run: flutter analyze
         working-directory: app/mobile
-        run: >-
-          flutter build web --release
-          --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api
-      - name: Upload Firebase Hosting bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: cieq-ai-flutter-web
-          path: app/mobile/build/web
-          if-no-files-found: error
+      - run: flutter test
+        working-directory: app/mobile
+      - run: flutter build web --release --dart-define=CIEQ_MODE=mock
+        working-directory: app/mobile
 
+  preview:
+    if: github.event_name == 'pull_request' && vars.CIEQ_PREVIEW_API_BASE_URL != ''
+    needs: build
+    runs-on: ubuntu-latest
+    environment: firebase-preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - run: flutter pub get
+        working-directory: app/mobile
+      - run: |
+          test -n "$CIEQ_API_BASE_URL"
+          test -n "$CIEQ_FIREBASE_PROJECT_ID"
+          test -n "$CIEQ_FIREBASE_API_KEY"
+          test -n "$CIEQ_FIREBASE_APP_ID"
+          test -n "$CIEQ_FIREBASE_SENDER_ID"
+          test -n "$CIEQ_FIREBASE_AUTH_DOMAIN"
+          test -n "$CIEQ_FIREBASE_STORAGE_BUCKET"
+          flutter build web --release --dart-define=CIEQ_MODE=live --dart-define=CIEQ_API_BASE_URL="$CIEQ_API_BASE_URL" --dart-define=CIEQ_FIREBASE_PROJECT_ID="$CIEQ_FIREBASE_PROJECT_ID" --dart-define=CIEQ_FIREBASE_API_KEY="$CIEQ_FIREBASE_API_KEY" --dart-define=CIEQ_FIREBASE_APP_ID="$CIEQ_FIREBASE_APP_ID" --dart-define=CIEQ_FIREBASE_SENDER_ID="$CIEQ_FIREBASE_SENDER_ID" --dart-define=CIEQ_FIREBASE_AUTH_DOMAIN="$CIEQ_FIREBASE_AUTH_DOMAIN" --dart-define=CIEQ_FIREBASE_STORAGE_BUCKET="$CIEQ_FIREBASE_STORAGE_BUCKET"
+        working-directory: app/mobile
+        env:
+          CIEQ_API_BASE_URL: ${{ vars.CIEQ_PREVIEW_API_BASE_URL }}
+          CIEQ_FIREBASE_PROJECT_ID: ${{ vars.CIEQ_PREVIEW_FIREBASE_PROJECT_ID }}
+          CIEQ_FIREBASE_API_KEY: ${{ vars.CIEQ_PREVIEW_FIREBASE_API_KEY }}
+          CIEQ_FIREBASE_APP_ID: ${{ vars.CIEQ_PREVIEW_FIREBASE_APP_ID }}
+          CIEQ_FIREBASE_SENDER_ID: ${{ vars.CIEQ_PREVIEW_FIREBASE_SENDER_ID }}
+          CIEQ_FIREBASE_AUTH_DOMAIN: ${{ vars.CIEQ_PREVIEW_FIREBASE_AUTH_DOMAIN }}
+          CIEQ_FIREBASE_STORAGE_BUCKET: ${{ vars.CIEQ_PREVIEW_FIREBASE_STORAGE_BUCKET }}
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CIEQ }}
+          projectId: ${{ vars.CIEQ_PREVIEW_FIREBASE_PROJECT_ID }}
+          channelId: pr-${{ github.event.number }}
+
+  production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CIEQ_FIREBASE_PRODUCTION_APPROVED == 'true' && vars.CIEQ_API_BASE_URL != ''
+    needs: build
+    runs-on: ubuntu-latest
+    environment: firebase-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - run: flutter pub get
+        working-directory: app/mobile
+      - run: |
+          test -n "$CIEQ_API_BASE_URL"
+          test -n "$CIEQ_FIREBASE_PROJECT_ID"
+          test -n "$CIEQ_FIREBASE_API_KEY"
+          test -n "$CIEQ_FIREBASE_APP_ID"
+          test -n "$CIEQ_FIREBASE_SENDER_ID"
+          test -n "$CIEQ_FIREBASE_AUTH_DOMAIN"
+          test -n "$CIEQ_FIREBASE_STORAGE_BUCKET"
+          flutter build web --release --dart-define=CIEQ_MODE=live --dart-define=CIEQ_API_BASE_URL="$CIEQ_API_BASE_URL" --dart-define=CIEQ_FIREBASE_PROJECT_ID="$CIEQ_FIREBASE_PROJECT_ID" --dart-define=CIEQ_FIREBASE_API_KEY="$CIEQ_FIREBASE_API_KEY" --dart-define=CIEQ_FIREBASE_APP_ID="$CIEQ_FIREBASE_APP_ID" --dart-define=CIEQ_FIREBASE_SENDER_ID="$CIEQ_FIREBASE_SENDER_ID" --dart-define=CIEQ_FIREBASE_AUTH_DOMAIN="$CIEQ_FIREBASE_AUTH_DOMAIN" --dart-define=CIEQ_FIREBASE_STORAGE_BUCKET="$CIEQ_FIREBASE_STORAGE_BUCKET"
+        working-directory: app/mobile
+        env:
+          CIEQ_API_BASE_URL: ${{ vars.CIEQ_API_BASE_URL }}
+          CIEQ_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          CIEQ_FIREBASE_API_KEY: ${{ vars.CIEQ_FIREBASE_API_KEY }}
+          CIEQ_FIREBASE_APP_ID: ${{ vars.CIEQ_FIREBASE_APP_ID }}
+          CIEQ_FIREBASE_SENDER_ID: ${{ vars.CIEQ_FIREBASE_SENDER_ID }}
+          CIEQ_FIREBASE_AUTH_DOMAIN: ${{ vars.CIEQ_FIREBASE_AUTH_DOMAIN }}
+          CIEQ_FIREBASE_STORAGE_BUCKET: ${{ vars.CIEQ_FIREBASE_STORAGE_BUCKET }}
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CIEQ }}
+          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
+          channelId: live

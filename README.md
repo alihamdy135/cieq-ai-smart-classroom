@@ -1,114 +1,83 @@
-# CIEQ-AI Smart Classroom Application
+# CIEQ-AI Smart Classroom
 
-CIEQ-AI is a Flutter application for monitoring classroom environment sensors, reviewing history and model results, and sending control targets to a Raspberry Pi 3 Model B+. The interface follows the supplied dark charcoal/navy design with coral accents. The same Flutter project can build a mobile application and a Flutter web/PWA bundle for Firebase Hosting.
+CIEQ-AI is an offline-capable classroom environment monitoring and supervised control project. The Flutter app shows room telemetry and teacher feedback; a Next.js API authorizes room and device requests; a Raspberry Pi edge process records events locally and syncs them over HTTPS. Policy proposals are separate from acknowledged device state. The current laptop path is simulated. No Pi connection, physical sensor reading, actuator operation, cloud write, or deployment is claimed by this checkout.
 
-## Project layout
+The app uses the attached design’s charcoal surfaces with coral, cool blue, mint, and amber accents. All interface tokens live in `app/mobile/lib/theme/cieq_palette.dart`.
 
-| Folder | Purpose |
-|---|---|
-| `app/mobile/` | Flutter app: live dashboard, cached readings, history, charts, analytics, controls |
-| `backend/` | Next.js App Router API for Vercel; MongoDB telemetry and commands |
-| `pi-agent/` | Raspberry Pi sensor upload, local control policy, and cloud command polling |
-| `ml/` | Simulated scenario generation, Random Forest training, evaluation, and figures |
-| `docs/` | Full implementation guide, methodology, deployment and hardware notes |
+## Architecture and folders
 
-## Dashboard screens
-
-- **Live:** temperature, humidity, light, noise, MQ-135 ADC reading, PIR occupancy, environment classification, trend plots and a sensor-to-action link graph.
-- **History:** timestamped readings from MongoDB, with locally cached readings available while offline.
-- **Analytics:** seven test metrics, train/validation learning curve, all-metric curves, one-vs-rest ROC curves, confusion matrix, class counts, feature importance, and metric equations.
-- **Controls:** fan and warm/cool lighting targets, buzzer mute, and command delivery state.
-
-The app refreshes the cloud dashboard every five seconds and caches the latest data. Raspberry Pi control rules execute locally so internet loss does not stop the basic control loop. Cloud commands are queued on the app and retried when the API connection and Firebase sign-in are available.
-
-## Model and results
-
-Run from the repository root:
-
-```bash
-python3 ml/train.py
+```text
+app/mobile/       Flutter web and Android teacher/admin app
+backend/          Next.js Node API, MongoDB access, Firebase and device auth
+contracts/v1/     JSON schemas, OpenAPI and simulated golden event fixture
+edge/             Python edge contract, safety arbiter, SQLite outbox and drivers
+hardware/         Wiring and component readiness record
+infra/            Local stack and CI/deployment configuration
+docs/system/      Implementation, commissioning and deployment reports
+ml/               Agent A-owned RL environment, mock and policy export work
 ```
 
-The script uses only the Python standard library. It generates a 6,000-row simulated dataset, stratifies it into 70% training, 15% validation and 15% test sets, chooses forest size/depth on validation data, then evaluates once on the held-out test split.
+The shared action vector remains `[fan, light, window1, window2]`. The 41-feature policy order is frozen in `contracts/v1/policy-features.json`. Missing sensor values remain `null` with quality flags. CIEQ is an environmental score with coverage, not model accuracy. Motion means recent PIR motion, not headcount. MQ-135 is a raw ADC value and calibrated relative gas index only; it is not a CO₂ measurement. Noise is uncalibrated dBFS until microphone calibration is completed. The ML assets in `ml/results/` are synthetic research artifacts and must not be shown as live classroom performance.
 
-The current simulated test accuracy is **90.7%**. The remaining six metrics, results tables, class summary, dataset statistics, and figures are in `ml/results/`. These are simulation results only. They do not establish 85% accuracy on real classroom measurements. Do not report that number as validated project performance until the model has been trained and tested on measured classroom data with defensible Good / Moderate / Poor labels.
+## Laptop prerequisites
 
-The closest public classroom benchmark found is the KU Leuven occupant-satisfaction dataset (6,834 assessments). It measures temperature, humidity, illuminance, sound and CO₂ with occupant satisfaction labels, but it lacks the project’s MQ-135 ADC data and PIR occupancy. CO₂ is not interchangeable with an MQ-135 raw reading. The public CSV download is included as a script but could not be fetched in this runtime. Source, license, file URL and limits are documented in `ml/data/README.md`.
+Version pins are in `.nvmrc`, `.flutter-version`, `backend/package.json`, `app/mobile/pubspec.yaml`, and `edge/requirements*.txt`. The intended CI versions are Node 24.20.0, Flutter 3.50.0 / Dart 3.10, and Python 3.11.11. This laptop currently has Node 24.20.0 and Python 3.14.10, but its installed Flutter is 3.32.3 / Dart 3.8.1. Registry DNS is unavailable here, so npm and pub dependencies could not be restored and lockfiles could not be generated. No global SDK was changed.
 
-## Local backend setup
+Copy `.env.example` to `backend/.env.local` for local API configuration. Keep real credentials in untracked environment files or an approved secret manager. `backend/.env.example` uses Firebase Auth Emulator settings, a local Mongo URL and placeholder salts. The mock UI needs no credentials.
 
-Use Node.js 20.9 or later. Create `backend/.env.local` from `backend/.env.example`, then install and run:
+## Start the simulated edge path
 
 ```bash
+python3 -m edge.cieq status
+python3 -m edge.cieq diagnose
+python3 -m edge.cieq test-sensor bmp280
+python3 -m edge.cieq sample
+python3 -m edge.cieq sync --once
+python3 -m unittest discover -s edge/tests -v
+```
+
+The default edge mode uses deterministic fake readings and a local SQLite database at `edge/.local/cieq.sqlite3`. Override it with `CIEQ_DB_PATH=/tmp/cieq.sqlite3`. `cieq run` keeps the simulated shadow collector running and attempts bounded HTTPS sync every 45 seconds:
+
+```bash
+CIEQ_DB_PATH=/tmp/cieq.sqlite3 python3 -m edge.cieq run --sample-interval 5 --log-interval 10 --control-interval 60 --sync-interval 45
+```
+
+## Start the local API and Flutter mock
+
+Docker is optional; the local MongoDB container is defined in `compose.yaml` and binds only to loopback.
+
+```bash
+docker compose up -d mongo
 cd backend
 npm install
+cp .env.example .env.local
+npm run db:migrate
 npm run dev
 ```
 
-The API base is `http://localhost:3000/api`. Configure a MongoDB Atlas database and set:
-
-- `MONGODB_URI`
-- `MONGODB_DB=cieq_ai`
-- `DEVICE_API_KEY` (long random secret shared with the Pi only)
-- `APP_ORIGIN` (your Firebase Hosting origin)
-- `FIREBASE_PROJECT_ID=cieq-ai-smart-classroom` (used to verify Firebase ID tokens with Google's public signing certificates; no service-account key is needed)
-
-Do not commit `.env.local`, service-account JSON, MongoDB credentials or the device key.
-
-## Flutter app setup
-
-Flutter is required to build or run the application. The current workspace did not include the Flutter SDK. After installing Flutter:
+In a second terminal, use Flutter 3.50.0 or newer with Dart 3.10:
 
 ```bash
 cd app/mobile
 flutter pub get
-flutter run -d chrome --dart-define=CIEQ_API_BASE_URL=http://localhost:3000/api
+flutter run -d chrome --dart-define=CIEQ_MODE=mock
 ```
 
-The Firebase Web app configuration is included in `app/mobile/lib/firebase_options.dart`; these are public client settings used by the Flutter app. The default API base URL points to the deployed Vercel backend. Enable anonymous sign-in in Firebase Authentication for control commands. For Android builds, generate the Android platform files once with `flutter create . --platforms=android,web --project-name=cieq_ai_app`, then build with `flutter build apk`.
+The mock UI displays a `SIMULATED` badge and does not call the API or imply a device connection. For a Firebase Auth Emulator integration run, start the emulator with the local Firebase CLI and build with `--dart-define=CIEQ_AUTH_EMULATOR_HOST=127.0.0.1`; Firebase emulator tooling is not bundled in this worktree. API health checks are `GET /api/v1/health` (liveness) and authenticated `GET /api/v1/health?detailed=1` (database readiness).
 
-## Firebase Hosting deployment
-
-`firebase.json` publishes the Flutter web build from `app/mobile/build/web`. GitHub Actions builds the Flutter web bundle and uploads it as an artifact. Deploy through Firebase CLI with the signed-in Google account:
+## Checks
 
 ```bash
-cd app/mobile
-flutter build web --release --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api
-cd ../..
-firebase deploy --only hosting --project cieq-ai-smart-classroom
+python3 -m unittest discover -s edge/tests -v
+python3 -m compileall -q edge
+cd backend && npm run lint && npm test && npm run build
+cd app/mobile && flutter analyze && flutter test && flutter build web --release
 ```
 
-## Vercel backend deployment
+GitHub Actions runs backend, edge, Flutter web and Android checks. It also uploads an APK artifact. Firebase Hosting and Vercel deployment are separate from the local checks and require owner-configured credentials and approval. Current hardware and deployment evidence is recorded in `docs/system/`.
 
-Vercel project `cieq-ai-backend` is connected to this repository with `backend/` as the root directory. Add `MONGODB_URI` and `DEVICE_API_KEY` before enabling live telemetry and Pi uploads. `MONGODB_DB=cieq_ai`, `FIREBASE_PROJECT_ID`, and `APP_ORIGIN` are configured. Firebase ID tokens are verified against Google's public signing certificates; Vercel does not need a Firebase service-account key. Route handlers are under `backend/app/api/`.
+## Safety and current limits
 
-| Endpoint | Use |
-|---|---|
-| `GET /api/health` | API and MongoDB status |
-| `POST /api/telemetry` | Pi upload, guarded by `X-Device-Key` |
-| `GET /api/telemetry/latest` | Latest room reading |
-| `GET /api/telemetry` | History, with room/date/limit filters |
-| `GET /api/analytics` | Static model result artifact |
-| `POST /api/predict` | Random Forest prediction for a sensor record |
-| `POST /api/control` | Firebase-authenticated control command queue |
-| `GET /api/device/commands` | Pi command polling, guarded by `X-Device-Key` |
-| `POST /api/device/commands/ack` | Pi command acknowledgement |
+The edge output constructor has explicit gates, but the live edge loop only records shadow decisions; it does not dispatch output commands. The actuator CLI remains blocked. The Pi is unreachable from this laptop; no real sensor, Wi-Fi, I2S overlay, or output test has been performed. Two buzzer NPN stages and one limit switch are known missing, and the relay interface/polarity still needs verification. Do not enable physical outputs until the supervised commissioning checklist is complete.
 
-## Raspberry Pi connection
-
-Install `pi-agent/requirements.txt`, configure the sensor addresses and GPIO pins in `/etc/cieq-ai.env`, then run `pi-agent/device_agent.py` under the supplied systemd service example. The agent posts measurements to Vercel and polls for commands while applying local fallback rules.
-
-Before powering hardware, confirm the actual wiring and relay polarity. Never power a 12 V fan or LED strip from Pi GPIO. The relay board is on/off only; variable speed/dimming needs rated PWM/MOSFET drivers. MQ-135 values need calibration. INMP441 amplitude is not calibrated dBA by default. One microphone cannot identify a sound’s direction; four-corner localization requires suitable synchronized corner microphones and a localization method. Details are in `docs/methodology.md`.
-
-## Deployment status
-
-- Public source repository: https://github.com/alihamdy135/cieq-ai-smart-classroom
-- Vercel backend: https://cieq-ai-backend.vercel.app (production build ready)
-- Firebase project and Hosting site: `cieq-ai-smart-classroom`; the Flutter Web app is registered and Hosting is ready for its first deploy.
-- Live MongoDB storage and Pi telemetry need a MongoDB Atlas URI and device API key in Vercel.
-- Vercel deployment protection is enabled for Vercel-hosted URLs. Configure public access or a custom domain before connecting a public Firebase client.
-- GitHub Actions builds the Flutter bundle. Firebase Hosting deployment uses Firebase CLI under the signed-in Google account.
-
-For the complete system methodology, API/database design, Raspberry Pi setup, model equations, evaluation metrics, dataset limits, figures, and validation plan, see [docs/full_project_documentation.md](docs/full_project_documentation.md).
-
-**Frontend URL:** Firebase Hosting has not received the first deploy yet, so there is no confirmed public Flutter frontend link. The expected default URL is `https://cieq-ai-smart-classroom.web.app`; confirm it only after `firebase deploy --only hosting --project cieq-ai-smart-classroom` succeeds. The current live service link is the backend: https://cieq-ai-backend.vercel.app.
+Read [the system implementation report](docs/system/SYSTEM_IMPLEMENTATION.md), [Pi setup](docs/system/PI_SETUP.md), [API notes](docs/system/API.md), [deployment notes](docs/system/DEPLOYMENT.md), [hardware evidence](docs/system/HARDWARE_TEST_REPORT.md), and [integration status](docs/system/INTEGRATION_REPORT.md) before connecting hardware or deploying.

@@ -1,0 +1,71 @@
+name: CIEQ checks
+
+on:
+  pull_request:
+  push:
+    branches: [main, "feat/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.20.0
+      - run: npm install --ignore-scripts
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+          MONGODB_URI: mongodb://127.0.0.1:27018
+          MONGODB_DB: cieq_ci
+          FIREBASE_PROJECT_ID: demo-cieq
+
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11.11"
+      - run: python -m unittest discover -s edge/tests -v
+      - run: python -m compileall -q edge
+      - run: python -m edge.cieq status
+
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: flutter pub get
+        working-directory: app/mobile
+      - run: flutter analyze
+        working-directory: app/mobile
+      - run: flutter test
+        working-directory: app/mobile
+      - run: flutter build web --release --dart-define=CIEQ_MODE=mock
+        working-directory: app/mobile
+      - run: flutter build apk --release --dart-define=CIEQ_MODE=mock
+        working-directory: app/mobile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cieq-android-apk
+          path: app/mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
