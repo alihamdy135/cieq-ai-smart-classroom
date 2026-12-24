@@ -51,7 +51,7 @@ Docker is optional; the local MongoDB container is defined in `compose.yaml` and
 ```bash
 docker compose up -d mongo
 cd backend
-npm install
+npm ci
 cp .env.example .env.local
 npm run db:migrate
 npm run dev
