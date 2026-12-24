@@ -20,12 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.20.0
-      - run: npm install --ignore-scripts
-      - name: Emit resolved npm lock snapshot
-        run: |
-          printf 'CIEQ_NPM_LOCK_BEGIN\n'
-          base64 -w0 package-lock.json
-          printf '\nCIEQ_NPM_LOCK_END\n'
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm test
       - run: npm run build
@@ -60,12 +55,6 @@ jobs:
           distribution: temurin
           java-version: "21"
       - run: flutter pub get
-        working-directory: app/mobile
-      - name: Emit resolved Flutter lock snapshot
-        run: |
-          printf 'CIEQ_PUB_LOCK_BEGIN\n'
-          base64 -w0 pubspec.lock
-          printf '\nCIEQ_PUB_LOCK_END\n'
         working-directory: app/mobile
       - run: flutter analyze --no-fatal-infos
         working-directory: app/mobile
