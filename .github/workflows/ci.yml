@@ -21,6 +21,25 @@ jobs:
         with:
           node-version: 24.20.0
       - run: npm ci --ignore-scripts
+      - name: Summarize npm audit findings
+        run: |
+          npm audit --json > "$RUNNER_TEMP/cieq-npm-audit.json" || true
+          node <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync(`${process.env.RUNNER_TEMP}/cieq-npm-audit.json`, "utf8"));
+          const findings = Object.values(report.vulnerabilities ?? {}).map((item) => ({
+            name: item.name,
+            severity: item.severity,
+            range: item.range,
+            fixAvailable: item.fixAvailable,
+            via: item.via.map((entry) => typeof entry === "string" ? entry : {
+              title: entry.title,
+              range: entry.range,
+              url: entry.url
+            })
+          }));
+          console.log(JSON.stringify(findings, null, 2));
+          NODE
       - run: npm run lint
       - run: npm test
       - run: npm run build
