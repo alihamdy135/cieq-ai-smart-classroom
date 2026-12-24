@@ -23,9 +23,9 @@ jobs:
       - run: npm install --ignore-scripts
       - name: Emit resolved npm lock snapshot
         run: |
-          printf 'CIEQ_NPM_LOCK_BEGIN\\n'
+          printf 'CIEQ_NPM_LOCK_BEGIN\n'
           base64 -w0 package-lock.json
-          printf '\\nCIEQ_NPM_LOCK_END\\n'
+          printf '\nCIEQ_NPM_LOCK_END\n'
       - run: npm run lint
       - run: npm test
       - run: npm run build
@@ -63,9 +63,9 @@ jobs:
         working-directory: app/mobile
       - name: Emit resolved Flutter lock snapshot
         run: |
-          printf 'CIEQ_PUB_LOCK_BEGIN\\n'
+          printf 'CIEQ_PUB_LOCK_BEGIN\n'
           base64 -w0 pubspec.lock
-          printf '\\nCIEQ_PUB_LOCK_END\\n'
+          printf '\nCIEQ_PUB_LOCK_END\n'
         working-directory: app/mobile
       - run: flutter analyze --no-fatal-infos
         working-directory: app/mobile
