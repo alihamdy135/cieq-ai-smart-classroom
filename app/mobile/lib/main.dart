@@ -1,18 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 import 'models/telemetry.dart';
-import 'screens/analytics_screen.dart';
 import 'screens/control_screen.dart';
 import 'screens/dashboard_screen.dart';
+import 'screens/feature_screens.dart';
 import 'screens/history_screen.dart';
+import 'screens/login_screen.dart';
 import 'services/api_client.dart';
+import 'theme/cieq_palette.dart';
 import 'widgets/cieq_charts.dart';
+
+const _runtimeMode = String.fromEnvironment('CIEQ_MODE', defaultValue: 'live');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,16 +24,19 @@ Future<void> main() async {
     final options = DefaultFirebaseOptions.currentPlatform;
     if (options.projectId.isNotEmpty && options.apiKey.isNotEmpty) {
       await Firebase.initializeApp(options: options);
-      try {
-        if (FirebaseAuth.instance.currentUser == null) {
-          await FirebaseAuth.instance.signInAnonymously();
-        }
-      } catch (_) {
-        // The read-only dashboard remains available when anonymous auth is disabled.
+      const emulatorHost = String.fromEnvironment('CIEQ_AUTH_EMULATOR_HOST');
+      if (emulatorHost.isNotEmpty) {
+        FirebaseAuth.instance.useAuthEmulator(
+          emulatorHost,
+          const int.fromEnvironment(
+            'CIEQ_AUTH_EMULATOR_PORT',
+            defaultValue: 9099,
+          ),
+        );
       }
     }
   } catch (_) {
-    // Firebase configuration is supplied at deployment time.
+    // The auth gate shows setup/sign-in state; no unauthenticated live data is fabricated.
   }
   runApp(const CieqApp());
 }
@@ -38,24 +45,78 @@ class CieqApp extends StatelessWidget {
   const CieqApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'CIEQ-AI Classroom',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          brightness: Brightness.dark,
-          scaffoldBackgroundColor: const Color(0xFF10151C),
-          colorScheme: ColorScheme.fromSeed(seedColor: coral, brightness: Brightness.dark,
-              surface: const Color(0xFF191F28), primary: coral),
-          textTheme: const TextTheme(
-            headlineMedium: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -.5),
-            headlineSmall: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-            titleMedium: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-            bodyMedium: TextStyle(fontSize: 13, height: 1.45),
-            bodySmall: TextStyle(fontSize: 11, height: 1.4),
-          ),
+    title: 'CIEQ-AI Smart Classroom',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: CieqPalette.background,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: CieqPalette.coral,
+        brightness: Brightness.dark,
+        surface: CieqPalette.surface,
+        primary: CieqPalette.coral,
+        secondary: CieqPalette.blue,
+        tertiary: CieqPalette.mint,
+        error: CieqPalette.coral,
+      ),
+      cardTheme: const CardThemeData(
+        color: CieqPalette.surface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dividerColor: CieqPalette.border,
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: CieqPalette.surfaceRaised,
+        focusedBorder: OutlineInputBorder(
+          borderSide: BorderSide(color: CieqPalette.coral),
+          borderRadius: BorderRadius.all(Radius.circular(12)),
         ),
-        home: const DashboardShell(),
-      );
+        border: OutlineInputBorder(
+          borderSide: BorderSide(color: CieqPalette.border),
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+        ),
+      ),
+    ),
+    home: const _AuthGate(),
+  );
+}
+
+class _AuthGate extends StatelessWidget {
+  const _AuthGate();
+  @override
+  Widget build(BuildContext context) {
+    if (_runtimeMode == 'mock') return const DashboardShell();
+    if (Firebase.apps.isEmpty) return const _SetupBlocked();
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting)
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        return snapshot.data == null
+            ? const LoginScreen()
+            : const DashboardShell();
+      },
+    );
+  }
+}
+
+class _SetupBlocked extends StatelessWidget {
+  const _SetupBlocked();
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+    body: Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Text(
+          'Firebase client configuration is unavailable. Configure the app build and restart.',
+          textAlign: TextAlign.center,
+        ),
+      ),
+    ),
+  );
 }
 
 class DashboardShell extends StatefulWidget {
@@ -64,225 +125,620 @@ class DashboardShell extends StatefulWidget {
   State<DashboardShell> createState() => _DashboardShellState();
 }
 
-class _DashboardShellState extends State<DashboardShell> {
+class _DashboardShellState extends State<DashboardShell>
+    with WidgetsBindingObserver {
   final ApiClient _api = ApiClient();
   Timer? _timer;
   int _selected = 0;
   List<TelemetryReading> _history = [];
-  TelemetryReading? _current;
-  Map<String, dynamic> _analytics = {};
-  String _quality = '—';
+  TelemetryReading _current = TelemetryReading.empty();
+  List<String> _rooms = [];
+  Map<String, dynamic> _device = {};
+  Map<String, dynamic> _settings = {};
+  Map<String, dynamic> _model = {};
   bool _online = false;
-  bool _demo = true;
-  bool _busyControl = false;
-  String? _controlNotice;
-
-  static const _titles = ['Classroom overview', 'Reading history', 'Model analytics', 'Device controls'];
+  bool _busyCommand = false;
+  bool _refreshing = false;
+  DateTime? _historyFrom;
+  DateTime? _historyTo;
+  String? _notice;
+  String? _pageError;
+  bool get _mock => _runtimeMode == 'mock';
+  bool get _demo => _mock || _current.isSimulated;
+  static const _titles = [
+    'Overview',
+    'History',
+    'Model & release',
+    'Controls',
+    'Teacher feedback',
+    'Room settings',
+    'Sync status',
+    'Diagnostics',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _loadCache();
-    _loadLocalMetrics();
-    _refresh();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    WidgetsBinding.instance.addObserver(this);
+    if (_mock) {
+      _history = List.generate(24, TelemetryReading.simulatedDemo);
+      _current = _history.last;
+      _online = false;
+      _rooms = [_api.roomId];
+    } else {
+      _loadCache();
+      unawaited(_refresh());
+    }
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!_mock &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          (_selected == 0 ||
+              _selected == 1 ||
+              _selected == 3 ||
+              _selected == 6 ||
+              _selected == 7))
+        unawaited(_refresh());
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        !_mock &&
+        (_selected == 0 ||
+            _selected == 1 ||
+            _selected == 3 ||
+            _selected == 6 ||
+            _selected == 7))
+      unawaited(_refresh());
+  }
+
   Future<void> _loadCache() async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString('cieq_latest');
-    final savedHistory = prefs.getString('cieq_history');
+    final saved = prefs.getString('cieq_latest:${_api.roomId}');
+    final savedHistory = prefs.getString('cieq_history:${_api.roomId}');
     if (!mounted) return;
     setState(() {
-      if (saved != null) {
-        _current = TelemetryReading.fromJson(jsonDecode(saved) as Map<String, dynamic>);
-        _demo = prefs.getBool('cieq_is_demo') ?? true;
-      }
+      if (saved != null)
+        _current = TelemetryReading.fromJson(
+          jsonDecode(saved) as Map<String, dynamic>,
+        );
       if (savedHistory != null) {
         final items = jsonDecode(savedHistory) as List<dynamic>;
-        _history = items.whereType<Map<String, dynamic>>().map(TelemetryReading.fromJson).toList();
+        _history = items
+            .whereType<Map<String, dynamic>>()
+            .map(TelemetryReading.fromJson)
+            .toList();
       }
-      if (_current == null) {
-        _history = List.generate(24, TelemetryReading.demo);
-        _current = _history.last;
-      }
-      if (_current?.qualityLabel != null) _quality = _current!.qualityLabel!;
     });
   }
 
-  Future<void> _loadLocalMetrics() async {
-    try {
-      final raw = await rootBundle.loadString('assets/model_metrics.json');
-      if (!mounted) return;
-      setState(() => _analytics = jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {}
-  }
-
   Future<void> _refresh() async {
+    if (_refreshing) return;
+    _refreshing = true;
     try {
-      final latest = await _api.latest();
-      final history = await _api.history();
-      if (!mounted) return;
-      if (latest == null || history.isEmpty) {
-        setState(() => _online = false);
-        return;
+      final rooms = await _api.rooms();
+      if (rooms.isNotEmpty) {
+        if (!rooms.contains(_api.roomId)) _api.roomId = rooms.first;
+        if (mounted) setState(() => _rooms = rooms);
       }
-      final current = TelemetryReading.fromJson(latest);
-      Map<String, dynamic>? analytics;
-      try {
-        analytics = await _api.analytics();
-      } catch (_) {}
+      final latest = await _api.latest();
+      final history = await _api.history(from: _historyFrom, to: _historyTo);
       if (!mounted) return;
       setState(() {
-        _current = current;
+        _current = latest == null
+            ? TelemetryReading.empty()
+            : TelemetryReading.fromJson(latest);
         _history = history;
         _online = true;
-        _demo = false;
-        if (analytics != null) _analytics = analytics;
+        _pageError = null;
       });
-      String? prediction;
-      if (current.qualityLabel != null) {
-        prediction = current.qualityLabel;
-      } else {
-        try { prediction = await _api.predict(current); } catch (_) {}
-      }
-      if (mounted && prediction != null) setState(() => _quality = prediction!);
-      if (mounted && current.qualityLabel != null) setState(() => _quality = current.qualityLabel!);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('cieq_latest', jsonEncode(current.toJson()));
-      await prefs.setString('cieq_history', jsonEncode(history.map((e) => e.toJson()).toList()));
-      await prefs.setBool('cieq_is_demo', false);
-      final pendingControl = prefs.getString('cieq_pending_control');
-      if (pendingControl != null) {
-        try {
-          await _api.sendControl(jsonDecode(pendingControl) as Map<String, dynamic>);
-          await prefs.remove('cieq_pending_control');
-          if (mounted) setState(() => _controlNotice = 'Saved control settings were sent to the Raspberry Pi.');
-        } catch (_) {
-          // Keep the queued command until Firebase auth and the API are available.
-        }
-      }
-    } catch (_) {
-      if (mounted) setState(() => _online = false);
+      if (latest != null)
+        await prefs.setString(
+          'cieq_latest:${_api.roomId}',
+          jsonEncode(_current.toJson()),
+        );
+      await prefs.setString(
+        'cieq_history:${_api.roomId}',
+        jsonEncode(history.map((e) => e.toJson()).toList()),
+      );
+      try {
+        final value = await _api.deviceStatus();
+        if (mounted) setState(() => _device = value);
+      } catch (_) {}
+      try {
+        final value = await _api.settings();
+        if (mounted) setState(() => _settings = value);
+      } catch (_) {}
+      try {
+        final value = await _api.modelInfo();
+        if (mounted) setState(() => _model = value);
+      } catch (_) {}
+      await _retryQueuedCommand(prefs);
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          _online = false;
+          _pageError = error.toString();
+        });
+    } finally {
+      _refreshing = false;
     }
   }
 
-  Future<void> _sendControl(Map<String, dynamic> command) async {
-    setState(() { _busyControl = true; _controlNotice = null; });
+  Future<void> _retryQueuedCommand(SharedPreferences prefs) async {
+    final raw = prefs.getString('cieq_pending_command:${_api.roomId}');
+    if (raw == null) return;
     try {
-      await _api.sendControl(command);
-      if (mounted) setState(() => _controlNotice = 'Command queued for the Raspberry Pi.');
-    } catch (error) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('cieq_pending_control', jsonEncode(command));
-      if (mounted) setState(() => _controlNotice = 'Saved on this device. It will retry when the cloud connection and sign-in are available.');
-    } finally {
-      if (mounted) setState(() => _busyControl = false);
+      final command = jsonDecode(raw) as Map<String, dynamic>;
+      final expires = DateTime.tryParse(
+        command['expires_at']?.toString() ?? '',
+      );
+      if (expires == null || !expires.isAfter(DateTime.now().toUtc())) {
+        await prefs.remove('cieq_pending_command:${_api.roomId}');
+        if (mounted)
+          setState(
+            () => _notice =
+                'A locally queued command expired before delivery and was discarded.',
+          );
+        return;
+      }
+      await _api.sendCommand(command);
+      await prefs.remove('cieq_pending_command:${_api.roomId}');
+      if (mounted)
+        setState(
+          () => _notice =
+              'Queued command delivered to the cloud API; waiting for Pi acknowledgement.',
+        );
+    } catch (_) {
+      /* Preserve the unexpired command for the next visible refresh. */
     }
+  }
+
+  Future<Map<String, dynamic>?> _sendCommand(
+    Map<String, dynamic> command,
+  ) async {
+    if (_mock) return {'status': 'simulation_only_not_sent'};
+    setState(() {
+      _busyCommand = true;
+      _notice = null;
+    });
+    try {
+      final result = await _api.sendCommand(command);
+      if (mounted)
+        setState(
+          () => _notice =
+              'Cloud command status: ${result['status'] ?? 'pending'}. Device acknowledgement is still required.',
+        );
+      return result;
+    } catch (error) {
+      final expires = DateTime.tryParse(
+        command['expires_at']?.toString() ?? '',
+      );
+      if (expires != null && expires.isAfter(DateTime.now().toUtc())) {
+        final prefs = await SharedPreferences.getInstance();
+        final pendingKey = 'cieq_pending_command:${_api.roomId}';
+        final prior = prefs.getString(pendingKey);
+        if (prior != null) {
+          final priorId =
+              (jsonDecode(prior) as Map<String, dynamic>)['command_id'];
+          if (priorId != command['command_id']) {
+            if (mounted)
+              setState(
+                () => _notice =
+                    'Another command is already queued locally; wait for it to expire or reconnect before sending a new one.',
+              );
+            return null;
+          }
+        }
+        await prefs.setString(pendingKey, jsonEncode(command));
+        if (mounted)
+          setState(
+            () => _notice =
+                'Command is queued on this app only; it has not reached the Pi. It will expire at ${expires.toLocal()}.',
+          );
+        return {'status': 'queued_on_this_device'};
+      }
+      if (mounted) setState(() => _notice = 'Command was not sent: $error');
+      return null;
+    } finally {
+      if (mounted) setState(() => _busyCommand = false);
+    }
+  }
+
+  Future<Map<String, dynamic>> _sendFeedback(Map<String, dynamic> body) async {
+    if (_mock)
+      throw StateError('Mock mode never writes feedback to the server.');
+    return _api.sendFeedback(body);
+  }
+
+  Future<Map<String, dynamic>> _saveSettings(
+    int version,
+    Map<String, dynamic> values,
+  ) async {
+    if (_mock)
+      throw StateError('Mock mode never writes room settings to the server.');
+    final result = await _api.saveSettings(
+      expectedVersion: version,
+      settings: values,
+    );
+    if (mounted) setState(() => _settings = result);
+    return result;
+  }
+
+  Future<void> _requestSync() async {
+    final result = await _sendCommand({
+      'command_id': _uuid(),
+      'type': 'sync_now',
+      'expires_at': DateTime.now()
+          .toUtc()
+          .add(const Duration(minutes: 2))
+          .toIso8601String(),
+    });
+    if (mounted && result != null)
+      setState(
+        () => _notice =
+            'Sync request status: ${result['status']}. Telemetry still requires per-event acknowledgement.',
+      );
   }
 
   Widget _page() {
-    final readings = _history.isEmpty ? List.generate(24, TelemetryReading.demo) : _history;
-    final current = _current ?? TelemetryReading.demo(23);
     switch (_selected) {
       case 1:
-        return HistoryScreen(readings: readings, isDemo: _demo);
+        return HistoryScreen(
+          readings: _history,
+          isDemo: _demo,
+          onDateRange: (from, to) {
+            setState(() {
+              _historyFrom = from;
+              _historyTo = to;
+            });
+            if (!_mock) unawaited(_refresh());
+          },
+        );
       case 2:
-        return AnalyticsScreen(analytics: _analytics, isDemo: _demo);
+        return DataStatusScreen(
+          title: 'Model & release',
+          subtitle:
+              'Read-only approved release information. This page does not display policy accuracy as classroom quality.',
+          data: _model,
+          children: [
+            const SizedBox(height: 12),
+            const _InfoPanel(
+              text:
+                  'No approved model is shown until an admin registers and approves a manifest with checksum and evaluation parity. Approval alone never activates it on the Pi.',
+            ),
+          ],
+        );
       case 3:
-        return ControlScreen(online: _online, busy: _busyControl, notice: _controlNotice, onSend: _sendControl);
+        return ControlScreen(
+          online: _online,
+          mode: _device['mode']?.toString() ?? 'shadow',
+          busy: _busyCommand,
+          notice: _notice,
+          onSend: _sendCommand,
+        );
+      case 4:
+        return FeedbackScreen(
+          current: _current,
+          online: _online,
+          onSubmit: _sendFeedback,
+        );
+      case 5:
+        return SettingsScreen(
+          online: _online,
+          value: {
+            'version': _settings['version'] ?? 0,
+            if (_settings['settings'] is Map)
+              ...(_settings['settings'] as Map).cast<String, dynamic>(),
+          },
+          onSave: _saveSettings,
+        );
+      case 6:
+        return DataStatusScreen(
+          title: 'Sync status',
+          subtitle:
+              'Cloud status comes from the last device heartbeat. Offline records remain in the Pi outbox until the API acknowledges them.',
+          data: _device,
+          refresh: _mock ? null : _refresh,
+          children: [
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _online && !_mock && !_busyCommand
+                  ? _requestSync
+                  : null,
+              icon: const Icon(Icons.sync),
+              label: const Text('Request device sync'),
+            ),
+            if (_notice != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  _notice!,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                ),
+              ),
+          ],
+        );
+      case 7:
+        return DataStatusScreen(
+          title: 'Diagnostics',
+          subtitle:
+              'Sensor values preserve missing and stale status. Physical tests require the Raspberry Pi and supervised commissioning.',
+          data: {
+            'room_id': _api.roomId,
+            'source': _current.source,
+            'event_id': _current.eventId,
+            'model_version': _current.modelVersion,
+            'quality': _current.quality,
+            'device_health': _device['health'],
+          },
+          refresh: _mock ? null : _refresh,
+        );
       default:
-        return DashboardScreen(readings: readings, current: current, online: _online, isDemo: _demo,
-            quality: _quality.isEmpty ? '—' : _quality);
+        return DashboardScreen(
+          current: _current,
+          readings: _history,
+          online: _online,
+          isDemo: _demo,
+        );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 1000;
+    final wide = MediaQuery.sizeOf(context).width >= 1050;
     return Scaffold(
       body: SafeArea(
-        child: Row(children: [
-          if (wide) _NavigationRail(selected: _selected, onSelect: (i) => setState(() => _selected = i)),
-          Expanded(child: Column(children: [
-            _TopBar(title: _titles[_selected], online: _online, isDemo: _demo),
-            Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: KeyedSubtree(key: ValueKey(_selected), child: _page()))),
-          ])),
-        ]),
+        child: Row(
+          children: [
+            if (wide)
+              _NavigationRail(
+                selected: _selected,
+                onSelect: (i) => setState(() => _selected = i),
+              ),
+            Expanded(
+              child: Column(
+                children: [
+                  _TopBar(
+                    title: _titles[_selected],
+                    roomId: _api.roomId,
+                    rooms: _rooms,
+                    onRoomChanged: (id) {
+                      setState(() {
+                        _api.roomId = id;
+                        _history = [];
+                        _current = TelemetryReading.empty();
+                      });
+                      unawaited(_loadCache());
+                      if (!_mock) unawaited(_refresh());
+                    },
+                    online: _online,
+                    isDemo: _demo,
+                    onRefresh: _mock ? null : _refresh,
+                    onSignOut: _mock
+                        ? null
+                        : () => FirebaseAuth.instance.signOut(),
+                  ),
+                  if (_pageError != null && !_online)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'API unavailable: $_pageError',
+                          style: const TextStyle(
+                            color: CieqPalette.amber,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Expanded(child: _page()),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-      bottomNavigationBar: wide ? null : NavigationBar(
-        selectedIndex: _selected,
-        onDestinationSelected: (i) => setState(() => _selected = i),
-        backgroundColor: const Color(0xFF151A21),
-        indicatorColor: coral.withValues(alpha: .15),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Live'),
-          NavigationDestination(icon: Icon(Icons.history), label: 'History'),
-          NavigationDestination(icon: Icon(Icons.insights_outlined), label: 'Analytics'),
-          NavigationDestination(icon: Icon(Icons.tune), label: 'Controls'),
-        ],
-      ),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _selected < 4 ? _selected : 4,
+              onDestinationSelected: (i) {
+                if (i < 4) {
+                  setState(() => _selected = i);
+                  return;
+                }
+                showModalBottomSheet<void>(
+                  context: context,
+                  builder: (context) => SafeArea(
+                    child: Wrap(
+                      children: [
+                        for (final entry in const [
+                          (4, 'Teacher feedback', Icons.rate_review_outlined),
+                          (5, 'Room settings', Icons.settings_outlined),
+                          (6, 'Sync status', Icons.sync),
+                          (7, 'Diagnostics', Icons.health_and_safety_outlined),
+                        ])
+                          ListTile(
+                            leading: Icon(entry.$3),
+                            title: Text(entry.$2),
+                            onTap: () {
+                              Navigator.pop(context);
+                              setState(() => _selected = entry.$1);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.dashboard_outlined),
+                  label: 'Overview',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.history),
+                  label: 'History',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.model_training_outlined),
+                  label: 'Model',
+                ),
+                NavigationDestination(icon: Icon(Icons.tune), label: 'Control'),
+                NavigationDestination(
+                  icon: Icon(Icons.more_horiz),
+                  label: 'More',
+                ),
+              ],
+            ),
     );
   }
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.online, required this.isDemo});
-  final String title;
+  const _TopBar({
+    required this.title,
+    required this.roomId,
+    required this.rooms,
+    required this.onRoomChanged,
+    required this.online,
+    required this.isDemo,
+    required this.onRefresh,
+    required this.onSignOut,
+  });
+  final String title, roomId;
+  final List<String> rooms;
+  final ValueChanged<String> onRoomChanged;
   final bool online, isDemo;
+  final VoidCallback? onRefresh, onSignOut;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-        child: Row(children: [
-          Container(width: 36, height: 36, decoration: BoxDecoration(color: coral.withValues(alpha: .15), borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.sensors, color: coral, size: 21)),
-          const SizedBox(width: 10),
-          const Text('CIEQ-AI', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: .4)),
-          const SizedBox(width: 20),
-          Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white70), overflow: TextOverflow.ellipsis)),
-          _StatusChip(label: online ? 'PI CONNECTED' : (isDemo ? 'DEMO DATA' : 'CACHED'), color: online ? mint : amber),
-          const SizedBox(width: 12),
-          const CircleAvatar(radius: 17, backgroundColor: Color(0xFF272E38), child: Icon(Icons.school_outlined, size: 17, color: Colors.white70)),
-        ]),
-      );
+    padding: const EdgeInsets.fromLTRB(18, 13, 18, 10),
+    child: Row(
+      children: [
+        const Icon(Icons.sensors, color: coral),
+        const SizedBox(width: 8),
+        const Text('CIEQ-AI', style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Text(
+            title,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+        ),
+        if (rooms.isNotEmpty)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 180),
+            child: DropdownButton<String>(
+              value: rooms.contains(roomId) ? roomId : rooms.first,
+              isDense: true,
+              underline: const SizedBox(),
+              items: rooms
+                  .map(
+                    (id) => DropdownMenuItem(
+                      value: id,
+                      child: Text(id, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) onRoomChanged(value);
+              },
+            ),
+          ),
+        const SizedBox(width: 6),
+        _StatusChip(
+          label: isDemo
+              ? 'SIMULATED'
+              : online
+              ? 'CONNECTED'
+              : 'OFFLINE',
+          color: isDemo
+              ? amber
+              : online
+              ? mint
+              : amber,
+        ),
+        IconButton(
+          tooltip: 'Refresh',
+          onPressed: onRefresh,
+          icon: const Icon(Icons.refresh, size: 18),
+        ),
+        if (onSignOut != null)
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: onSignOut,
+            icon: const Icon(Icons.logout, size: 18),
+          ),
+      ],
+    ),
+  );
 }
 
 class _NavigationRail extends StatelessWidget {
   const _NavigationRail({required this.selected, required this.onSelect});
   final int selected;
   final ValueChanged<int> onSelect;
+  static const items = [
+    (Icons.dashboard_outlined, 'Overview'),
+    (Icons.history, 'History'),
+    (Icons.model_training_outlined, 'Model & release'),
+    (Icons.tune, 'Controls'),
+    (Icons.rate_review_outlined, 'Teacher feedback'),
+    (Icons.settings_outlined, 'Room settings'),
+    (Icons.sync, 'Sync status'),
+    (Icons.health_and_safety_outlined, 'Diagnostics'),
+  ];
   @override
   Widget build(BuildContext context) => Container(
-        width: 224,
-        decoration: const BoxDecoration(color: Color(0xFF151A21), border: Border(right: BorderSide(color: Color(0xFF272D36)))),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const SizedBox(height: 24),
-          const Padding(padding: EdgeInsets.symmetric(horizontal: 24), child: Text('CLASSROOM', style: TextStyle(color: Colors.white38, fontSize: 10, letterSpacing: 1.6, fontWeight: FontWeight.w700))),
-          const SizedBox(height: 14),
-          _navItem(0, Icons.dashboard_outlined, 'Overview'),
-          _navItem(1, Icons.history, 'Reading history'),
-          _navItem(2, Icons.insights_outlined, 'Model analytics'),
-          _navItem(3, Icons.tune, 'Device controls'),
-          const Spacer(),
-          Padding(padding: const EdgeInsets.all(18), child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF1D242D), borderRadius: BorderRadius.circular(16)), child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(Icons.wifi_tethering, color: coral, size: 19), SizedBox(height: 8), Text('Offline-ready', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)), SizedBox(height: 4), Text('Latest readings stay available on this device.', style: TextStyle(color: Colors.white54, fontSize: 10, height: 1.5)),
-          ]))),
-        ]),
-      );
-  Widget _navItem(int index, IconData icon, String label) {
-    final active = selected == index;
-    return Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3), child: InkWell(onTap: () => onSelect(index), borderRadius: BorderRadius.circular(12), child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-      decoration: BoxDecoration(color: active ? coral.withValues(alpha: .12) : Colors.transparent, borderRadius: BorderRadius.circular(12)),
-      child: Row(children: [Icon(icon, size: 18, color: active ? coral : Colors.white54), const SizedBox(width: 12), Text(label, style: TextStyle(color: active ? Colors.white : Colors.white60, fontSize: 12, fontWeight: active ? FontWeight.w700 : FontWeight.w500))]),
-    )));
-  }
+    width: 220,
+    color: CieqPalette.navigation,
+    child: ListView(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(12, 4, 12, 12),
+          child: Text(
+            'CLASSROOM',
+            style: TextStyle(
+              color: Colors.white38,
+              fontSize: 10,
+              letterSpacing: 1.5,
+            ),
+          ),
+        ),
+        for (var i = 0; i < items.length; i++)
+          ListTile(
+            dense: true,
+            selected: selected == i,
+            selectedColor: coral,
+            leading: Icon(items[i].$1, size: 18),
+            title: Text(items[i].$2, style: const TextStyle(fontSize: 11)),
+            onTap: () => onSelect(i),
+          ),
+        const SizedBox(height: 20),
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text(
+            'Live values require an authenticated room and a device heartbeat.',
+            style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.4),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _StatusChip extends StatelessWidget {
@@ -290,8 +746,43 @@ class _StatusChip extends StatelessWidget {
   final String label;
   final Color color;
   @override
-  Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), decoration: BoxDecoration(color: color.withValues(alpha: .1), borderRadius: BorderRadius.circular(30), border: Border.all(color: color.withValues(alpha: .28))), child: Row(mainAxisSize: MainAxisSize.min, children: [
-    Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)), const SizedBox(width: 7), Text(label, style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: .5)),
-  ]));
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .1),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.w800),
+    ),
+  );
 }
 
+class _InfoPanel extends StatelessWidget {
+  const _InfoPanel({required this.text});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: CieqPalette.surface,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(color: Colors.white60, fontSize: 11, height: 1.5),
+    ),
+  );
+}
+
+String _uuid() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  final hex = bytes
+      .map((v) => (v & 255).toRadixString(16).padLeft(2, '0'))
+      .join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
