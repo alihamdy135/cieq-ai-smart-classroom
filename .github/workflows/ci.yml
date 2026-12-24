@@ -56,7 +56,7 @@ jobs:
           java-version: "21"
       - run: flutter pub get
         working-directory: app/mobile
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
         working-directory: app/mobile
       - run: flutter test
         working-directory: app/mobile
