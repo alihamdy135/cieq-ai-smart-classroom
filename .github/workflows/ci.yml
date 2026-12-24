@@ -20,32 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.20.0
-      - name: Refresh and export npm lockfile
-        run: |
-          npm install --package-lock-only --ignore-scripts
-          echo LOCK_B64_BEGIN
-          base64 -w 0 package-lock.json | fold -w 30000 | sed 's/^/LOCK_B64:/'
-          echo LOCK_B64_END
       - run: npm ci --ignore-scripts
-      - name: Summarize npm audit findings
-        run: |
-          npm audit --json > "$RUNNER_TEMP/cieq-npm-audit.json" || true
-          node <<'NODE'
-          const fs = require("node:fs");
-          const report = JSON.parse(fs.readFileSync(`${process.env.RUNNER_TEMP}/cieq-npm-audit.json`, "utf8"));
-          const findings = Object.values(report.vulnerabilities ?? {}).map((item) => ({
-            name: item.name,
-            severity: item.severity,
-            range: item.range,
-            fixAvailable: item.fixAvailable,
-            via: item.via.map((entry) => typeof entry === "string" ? entry : {
-              title: entry.title,
-              range: entry.range,
-              url: entry.url
-            })
-          }));
-          console.log(JSON.stringify(findings, null, 2));
-          NODE
+      - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npm run build
