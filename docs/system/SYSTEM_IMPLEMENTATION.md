@@ -36,10 +36,9 @@ The laptop Flutter SDK is Flutter 3.32.3 / Dart 3.8.1, while CI uses the project
 ## Remaining integration work
 
 1. Agent A to repair its mock module syntax, resolve the DQN integer mapping, and provide a deployable artifact, manifest, checksum, and golden vectors. Keep the 41 input names and action array order unchanged.
-2. Add a Pi command executor that persists idempotency, checks expiry and local mode, invokes the safety guard, and writes separate proposal/allowed/actual acknowledgement records. The existing API poll and ack routes do not mean the Pi currently applies cloud commands.
-3. Add live sensor and `RaspberryPiOutputs` commissioning tests only after the Pi, missing protection parts, relay interface, measured motor endpoints, and a supervisor are available. Current runtime never dispatches to these output drivers.
-4. Run authenticated API integration checks against isolated MongoDB and Firebase Auth Emulator projects; record test evidence.
-5. Test authenticated integration against isolated MongoDB and Firebase Auth Emulator projects, then request owner approval before any paid or production deployment.
+2. Add a Pi command executor that persists idempotency, checks expiry and local mode, invokes the safety guard, and writes separate proposal/allowed/actual acknowledgement records.
+3. Complete supervised Pi networking, sensor calibration and protected-output commissioning after missing parts and relay/motor details are resolved.
+4. Run authenticated API integration checks against isolated MongoDB and Firebase Auth Emulator projects; record evidence before any paid or production deployment.
 
 ## Phase checklist
 

@@ -24,14 +24,13 @@ Python edge unit tests (13) and compileall pass locally. GitHub Actions run 13 p
 | Physical Pi unreachable; missing two NPN stages and one limit switch; relay interface unknown | Hardware owner and supervised operator |
 | Pi inbound command executor/idempotent actual ack not connected to runtime | Edge/integrator follow-up after hardware readiness |
 | Local SDK and emulator mismatch | Use the pinned CI toolchain; run isolated MongoDB/Firebase emulator integration before claiming live integration |
-| Local folder has no usable Git metadata and the laptop `gh` token is invalid | Changes are being committed through the connected GitHub integration on the existing feature branch; owner/integrator review and CI remain |
 | Firebase/Vercel/Atlas credentials and production approval not verified | Owner; configure isolated preview credentials and approve any cost-bearing promotion |
 
 ## Next acceptance sequence
 
-1. Integrator and Agent A agree on DQN integer encoding and verify the mock manifest/golden vectors.
-2. Restore toolchains and pass CI with pinned Flutter and Node dependencies.
-3. Run backend integration tests on isolated MongoDB/Firebase Emulator.
-4. Commission Pi OS/network and read-only sensors; record real logs.
-5. Connect manual commands to local arbitration and actual status only after command expiry, duplicate, restart, disconnect and switch-fault tests pass.
-6. Run shadow mode, review policy proposals versus the rule baseline, then seek explicit owner approval before any physical auto output or production release.
+1. Resolve Agent A’s DQN encoding discrepancy and verify manifest/golden-vector parity.
+2. Run authenticated API integration tests against isolated MongoDB and Firebase Auth Emulator projects.
+3. Commission Pi OS/network and read-only sensors; record real readings and calibration.
+4. Finish local command execution and safe output tests under supervision, including expiry, replay, reboot, disconnect and switch-fault cases.
+5. Run shadow mode against live sensors and compare policy proposals with the approved rule baseline.
+6. Seek owner approval before physical auto output or a production release.
