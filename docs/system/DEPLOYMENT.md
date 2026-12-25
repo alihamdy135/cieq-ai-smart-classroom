@@ -2,13 +2,13 @@
 
 ## Tool versions
 
-The CI versions are Node `24.20.0` (`.nvmrc`), Flutter `3.50.0` and Dart `3.10` (`.flutter-version`), and Python `3.11.11`. Backend dependencies are exact in `backend/package.json` with a committed `package-lock.json`; Flutter dependencies use the committed `pubspec.lock`. CI restores npm with `npm ci` and runs an audit gate.
+The intended CI versions are Node `24.20.0` (`.nvmrc`), Flutter `3.50.0` and Dart `3.10` (`.flutter-version`), and Python `3.11.11` in `.github/workflows/ci.yml`. Direct npm and pub dependency versions are exact in `backend/package.json` and `app/mobile/pubspec.yaml`. Dependency lockfiles could not be generated in this laptop environment because npm and pub registries did not resolve; the CI workflows currently use `npm install` and `flutter pub get` pending an online run that can produce reviewed lockfiles.
 
 ## CI
 
 `.github/workflows/ci.yml` checks backend TypeScript/tests/build, edge Python tests/compile/status, and a simulated Flutter web/APK build. `.github/workflows/firebase-hosting.yml` validates Flutter, then builds pull-request previews only when a separate preview API/Firebase project is configured. Production hosting is additionally gated by `CIEQ_FIREBASE_PRODUCTION_APPROVED=true` and the `firebase-production` GitHub environment. Environment variables and Firebase service-account credentials must be configured in GitHub; no secret is stored here.
 
-GitHub Actions run 13 passed all three jobs on commit `933c9a27ec1556a316b05603bb023e89be84eed9`: backend typecheck/tests/production build and npm audit (0 vulnerabilities), edge tests/compile, and Flutter analyzer/widget tests/web/APK builds. The APK artifact is attached to the run. This verifies builds and unit checks, not live MongoDB/Firebase integration, Pi hardware, or a deployment.
+The current worktree does not contain an observed CI run. Treat these workflow definitions as authored, not verified.
 
 ## Vercel and Atlas procedure
 
@@ -22,7 +22,9 @@ No current deployment URL or database write is verified by this implementation r
 
 ## Firebase Hosting and Android
 
-Build web with a reviewed API base and client Firebase options supplied using `--dart-define`. Configure Firebase Auth authorized domains and exact API CORS origins. Publish `app/mobile/build/web` through Firebase Hosting after a preview check. The workflow includes PR preview and gated main deployment, but it is not yet verified against the owner’s Firebase project.
+The public read-only web view is built with `--dart-define=CIEQ_PUBLIC_READ_ONLY=true`, `--dart-define=CIEQ_MODE=live`, and the reviewed `CIEQ_API_BASE_URL`. It does not initialize Firebase Auth or ask visitors to sign in. It calls only the public overview endpoint. Commands, settings, feedback, and admin actions remain unavailable in this mode. Set Vercel `CIEQ_PUBLIC_ROOM_ID` to the one room intended for public display, and set `APP_ORIGIN` to the Firebase Hosting origin.
+
+For the Vercel API production domain to serve this public endpoint, Vercel Authentication must leave production deployments public while previews remain protected. The public route itself is read-only, room-scoped, rate-limited, and returns sanitized telemetry. Review the exposed sensor fields before changing the public room. Publish `app/mobile/build/web` through Firebase Hosting after the API deployment is ready. The workflow includes PR preview and gated main deployment.
 
 The CI workflow builds an Android APK artifact; this is not Play Store publication. Verify Android signing and client configuration separately before distributing it. The APK must use the same tested API and Firebase project as the preview.
 
