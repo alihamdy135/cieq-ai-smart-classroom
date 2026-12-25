@@ -333,8 +333,9 @@ class _DashboardShellState extends State<DashboardShell>
       final result = await _api.sendCommand(command);
       if (mounted)
         setState(
-          () => _notice =
-              'Cloud command status: ${result['status'] ?? 'pending'}. Device acknowledgement is still required.',
+          () => _notice = result['proposal_only'] == true
+              ? 'Public output proposal saved. It was not delivered to the Pi and was not applied.'
+              : 'Cloud command status: ${result['status'] ?? 'pending'}. Device acknowledgement is still required.',
         );
       return result;
     } catch (error) {
