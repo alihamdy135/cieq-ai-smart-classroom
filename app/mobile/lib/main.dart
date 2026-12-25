@@ -19,7 +19,7 @@ import 'widgets/cieq_charts.dart';
 const _runtimeMode = String.fromEnvironment('CIEQ_MODE', defaultValue: 'live');
 const _publicGuest = bool.fromEnvironment(
   'CIEQ_PUBLIC_GUEST',
-  defaultValue: bool.fromEnvironment('CIEQ_PUBLIC_READ_ONLY', defaultValue: false),
+  defaultValue: false,
 );
 
 Future<void> main() async {
