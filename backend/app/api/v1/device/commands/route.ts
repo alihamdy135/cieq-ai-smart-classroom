@@ -13,6 +13,7 @@ export async function GET(request: Request) {
     const rows = await (await getDb()).collection("commands").find({
       device_id: device.deviceId,
       status: { $in: ["pending", "delivered"] },
+      public_proposal_only: { $ne: true },
       expires_at: { $gt: now },
       $or: [{ delivered_at: { $exists: false } }, { delivered_at: { $lt: new Date(now.getTime() - 60_000) } }],
     }).sort({ created_at: 1 }).limit(25).toArray();
