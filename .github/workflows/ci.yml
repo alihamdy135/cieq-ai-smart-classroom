@@ -63,6 +63,8 @@ jobs:
         working-directory: app/mobile
       - run: flutter build web --release --dart-define=CIEQ_MODE=mock
         working-directory: app/mobile
+      - run: flutter build web --release --dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001
+        working-directory: app/mobile
       - run: flutter build apk --release --dart-define=CIEQ_MODE=mock
         working-directory: app/mobile
       - uses: actions/upload-artifact@v4
