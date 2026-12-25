@@ -431,7 +431,7 @@
             "$ref": "#/components/responses/Conflict"
           }
         },
-        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user."
+        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user.\n\nFor unauthenticated room-001 guests, manual_action requests are stored as proposal-only records and are excluded from device polling. They are never applied by the Pi."
       },
       "x-public-room-id": "room-001"
     },
