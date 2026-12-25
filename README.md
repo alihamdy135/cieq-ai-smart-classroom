@@ -63,7 +63,7 @@ flutter pub get
 flutter run -d chrome --dart-define=CIEQ_MODE=mock
 ```
 
-The mock UI displays a `SIMULATED` badge and does not call the API or imply a device connection. For a Firebase Auth Emulator integration run, start the emulator with the local Firebase CLI and build with `--dart-define=CIEQ_AUTH_EMULATOR_HOST=127.0.0.1`. To build the public guest app, use `--dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api`. Guest routes support room-001 only; settings, feedback, and safe mode/sync requests are public, while manual fan/light/window outputs and admin actions remain gated. API health checks are `GET /api/v1/health` (liveness) and authenticated `GET /api/v1/health?detailed=1` (database readiness).
+The mock UI displays a `SIMULATED` badge and does not call the API or imply a device connection. For a Firebase Auth Emulator integration run, start the emulator with the local Firebase CLI and build with `--dart-define=CIEQ_AUTH_EMULATOR_HOST=127.0.0.1`. To build the public guest app, use `--dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api`. Guest routes support room-001 only; settings, feedback, and safe mode/sync requests are public, while public fan/light/window requests are proposal-only and are never delivered to the Pi; admin actions remain gated. API health checks are `GET /api/v1/health` (liveness) and authenticated `GET /api/v1/health?detailed=1` (database readiness).
 
 ## Checks
 
