@@ -12,9 +12,11 @@ class FeedbackScreen extends StatefulWidget {
     required this.current,
     required this.online,
     required this.onSubmit,
+    this.publicGuest = false,
   });
   final TelemetryReading current;
   final bool online;
+  final bool publicGuest;
   final JsonSender onSubmit;
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -37,13 +39,15 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     padding: const EdgeInsets.all(18),
     children: [
       Text(
-        'Teacher feedback',
+        widget.publicGuest ? 'Room feedback' : 'Teacher feedback',
         style: Theme.of(context).textTheme.headlineMedium,
       ),
       const SizedBox(height: 6),
-      const Text(
-        'Ratings are stored separately from the sensor-derived CIEQ score and linked to the current observation.',
-        style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
+      Text(
+        widget.publicGuest
+            ? 'Anonymous ratings are stored separately from the sensor-derived CIEQ score and linked to the current observation.'
+            : 'Ratings are stored separately from the sensor-derived CIEQ score and linked to the current observation.',
+        style: const TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
       ),
       const SizedBox(height: 14),
       _Panel(
