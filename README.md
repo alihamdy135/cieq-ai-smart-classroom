@@ -1,13 +1,13 @@
 # CIEQ-AI Smart Classroom
 
-CIEQ-AI is an offline-capable classroom environment monitoring and supervised control project. The Flutter app shows room telemetry and teacher feedback; a Next.js API authorizes room and device requests; a Raspberry Pi edge process records events locally and syncs them over HTTPS. Policy proposals are separate from acknowledged device state. Firebase Hosting is live at [cieq-ai-smart-classroom.web.app](https://cieq-ai-smart-classroom.web.app). This worktree adds a public, read-only view for one configured room; its API route is deployed to a Vercel branch preview and its Firebase build still needs deployment. The preview route returned HTTP 200 and an empty result for `room-001`; a database write and production public access have not been verified. No Pi connection, physical sensor reading, or actuator operation is claimed.
+CIEQ-AI is an offline-capable classroom environment monitoring and supervised control project. The Flutter app shows room telemetry and teacher feedback; a Next.js API authorizes room and device requests; a Raspberry Pi edge process records events locally and syncs them over HTTPS. Policy proposals are separate from acknowledged device state. Firebase Hosting is live at [cieq-ai-smart-classroom.web.app](https://cieq-ai-smart-classroom.web.app). This branch adds guest read/write access scoped to room-001; manual fan, light, and window commands remain blocked until supervised hardware commissioning. The API and Firebase updates are on the feature branch and have not been deployed to production. The preview overview route returned HTTP 200 with no room-001 telemetry. No Pi connection, physical sensor reading, or actuator operation is claimed.
 
 The app uses the attached design’s charcoal surfaces with coral, cool blue, mint, and amber accents. All interface tokens live in `app/mobile/lib/theme/cieq_palette.dart`.
 
 ## Architecture and folders
 
 ```text
-app/mobile/       Flutter web and Android app, including public read-only viewer
+app/mobile/       Flutter web and Android app, including room-001 guest mode
 backend/          Next.js Node API, MongoDB access, Firebase and device auth
 contracts/v1/     JSON schemas, OpenAPI and simulated golden event fixture
 edge/             Python edge contract, safety arbiter, SQLite outbox and drivers
@@ -63,7 +63,7 @@ flutter pub get
 flutter run -d chrome --dart-define=CIEQ_MODE=mock
 ```
 
-The mock UI displays a `SIMULATED` badge and does not call the API or imply a device connection. For a Firebase Auth Emulator integration run, start the emulator with the local Firebase CLI and build with `--dart-define=CIEQ_AUTH_EMULATOR_HOST=127.0.0.1`. To build the public viewer, use `--dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_READ_ONLY=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api`. It only requests sanitized telemetry; controls and teacher/admin features remain unavailable. API health checks are `GET /api/v1/health` (liveness) and authenticated `GET /api/v1/health?detailed=1` (database readiness).
+The mock UI displays a `SIMULATED` badge and does not call the API or imply a device connection. For a Firebase Auth Emulator integration run, start the emulator with the local Firebase CLI and build with `--dart-define=CIEQ_AUTH_EMULATOR_HOST=127.0.0.1`. To build the public guest app, use `--dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api`. Guest routes support room-001 only; settings, feedback, and safe mode/sync requests are public, while manual fan/light/window outputs and admin actions remain gated. API health checks are `GET /api/v1/health` (liveness) and authenticated `GET /api/v1/health?detailed=1` (database readiness).
 
 ## Checks
 
