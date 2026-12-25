@@ -22,8 +22,7 @@ class ControlScreen extends StatefulWidget {
 }
 
 class _ControlScreenState extends State<ControlScreen> {
-  // Keep the model/API order frozen while this hardware profile exposes only
-  // the two window servos: [fan=0, light=0, window1, window2].
+  // Keep the model/API order frozen: [fan, light, window1, window2].
   List<int> action = [0, 0, 0, 0];
   String? commandState;
 
@@ -55,7 +54,7 @@ class _ControlScreenState extends State<ControlScreen> {
       return;
     }
     final confirmed = await _confirm(
-      'Request these servo angles? A person must supervise at the Pi. The servos have no position feedback, so the app cannot confirm where a window ended up.',
+      'Request these four actuator outputs? A person must supervise at the Pi. Relay acknowledgements confirm GPIO commands only; servo positions have no feedback.',
     );
     if (!confirmed) return;
     final result = await widget.onSend({
@@ -105,7 +104,7 @@ class _ControlScreenState extends State<ControlScreen> {
       ),
       const SizedBox(height: 6),
       const Text(
-        'Window commands remain requests until the Raspberry Pi acknowledges the servo output. Servo angles are commanded positions; physical window positions are unconfirmed.',
+        'Outputs remain requests until the Raspberry Pi acknowledges them. Relay state is a GPIO command, not proof of fan or strip operation. Servo angles are commanded positions; physical window positions are unconfirmed.',
         style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
       ),
       const SizedBox(height: 16),
@@ -157,13 +156,13 @@ class _ControlScreenState extends State<ControlScreen> {
       _Panel(
         child: Column(
           children: [
-            for (var i = 2; i < 4; i++)
+            for (var i = 0; i < 4; i++)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(
                   const [
-                    'Unavailable fan output',
-                    'Unavailable light output',
+                    'Fan relay · GPIO 27',
+                    'LED strip relay · GPIO 22',
                     'Window servo 1',
                     'Window servo 2',
                   ][i],
@@ -173,7 +172,12 @@ class _ControlScreenState extends State<ControlScreen> {
                   ),
                 ),
                 subtitle: Text(
-                  'Open request = 1 · Close request = 0 · window position feedback is not installed',
+                  const [
+                    'Off = 0 · On = 1 · actual load feedback is not installed',
+                    'Off = 0 · On = 1 · actual load feedback is not installed',
+                    'Closed request = 0 · Open request = 1 · no position feedback',
+                    'Closed request = 0 · Open request = 1 · no position feedback',
+                  ][i],
                   style: const TextStyle(color: Colors.white38, fontSize: 10),
                 ),
                 value: action[i] == 1,
@@ -194,7 +198,7 @@ class _ControlScreenState extends State<ControlScreen> {
                       )
                     : const Icon(Icons.send_outlined),
                 label: Text(
-                  widget.busy ? 'Sending…' : 'Request window servo positions',
+                  widget.busy ? 'Sending…' : 'Request actuator states',
                 ),
               ),
             ),
@@ -213,7 +217,7 @@ class _ControlScreenState extends State<ControlScreen> {
       const SizedBox(height: 12),
       const _Panel(
         child: Text(
-          'The app sends an expiring request. The Pi must validate identity, locally armed manual mode, measured servo angle bounds, external power and its local disable before movement. Manual mode is a supervised teacher override. Fan and light actions are unavailable, and physical window positions remain unconfirmed.',
+          'The app sends an expiring request. The Pi validates device identity, local manual arming, relay polarity/interface, external load supplies, measured servo bounds, dwell time and its local disable. Manual mode is a supervised teacher override. Automatic mode remains locked; relay GPIO state and physical window positions are not load or position feedback.',
           style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.5),
         ),
       ),

@@ -1,0 +1,27 @@
+{
+  "comfort_weights": {
+    "temperature": 0.4,
+    "illumination": 0.25,
+    "relative_air_quality": 0.25,
+    "noise": 0.1
+  },
+  "penalty_coefficients": {
+    "energy": 0.15,
+    "switching": 0.08,
+    "servo_movement": 0.1,
+    "environmental_violation": 0.5,
+    "safety_blocked_action": 0.3
+  },
+  "power_assumptions_w": {
+    "fan": 3.6,
+    "led_strip": 8.0,
+    "servo_active": 0.5
+  },
+  "servo_move_duration_estimated_seconds": 2,
+  "humidity_in_reward": false,
+  "notification_delivery_reward": false,
+  "notes": [
+    "Noise includes outside-noise entry through open windows.",
+    "Gas is relative index, not ppm/CO2."
+  ]
+}

@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cieq-ai.invalid/contracts/v1/actual-action.schema.json",
   "title": "CIEQ observed hardware action",
-  "description": "Actual state in frozen order [fan, light, window1, window2]. A window may be unknown; command targets may not.",
+  "description": "Acknowledged output state in frozen order [fan, light, window1, window2]. Null means no output acknowledgement or no window position feedback.",
   "type": "array",
   "prefixItems": [
-    { "type": "integer", "enum": [0, 1] },
-    { "type": "integer", "enum": [0, 1] },
+    { "type": ["integer", "null"], "enum": [0, 1, null] },
+    { "type": ["integer", "null"], "enum": [0, 1, null] },
     { "type": ["integer", "null"], "enum": [0, 1, null] },
     { "type": ["integer", "null"], "enum": [0, 1, null] }
   ],

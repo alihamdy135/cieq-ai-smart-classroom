@@ -75,6 +75,7 @@ class CommandSync:
         self.output_factory = output_factory
         self.sync_events = sync_events
         self.room_id = os.environ.get("CIEQ_ROOM_ID", "room-001")
+        self._outputs: Any | None = None
 
     def once(self) -> dict[str, Any]:
         if not self.base.startswith("https://") and not (self.base.startswith("http://127.0.0.1") or self.base.startswith("http://localhost")):
@@ -103,6 +104,7 @@ class CommandSync:
             settings = {key: value for key, value in config["settings"].items() if key in {
                 "temperature_c", "temperature_tolerance_c", "light_lux", "light_tolerance_lux",
                 "gas_index_max", "noise_dbfs_max", "occupancy_grace_seconds",
+                "occupancy_override",
             }}
             self.store.store_settings(self.room_id, int(config.get("version", version)), settings)
         remote_mode = config.get("mode", "shadow")
@@ -128,7 +130,7 @@ class CommandSync:
         if prior == "ack_pending":
             return {"command_id": command_id, "status": "ack_retry", "delivered": self._post_ack(command_id, self._stored_ack(command_id))}
         if prior == "applying":
-            ack = {"status": "fault", "note": "Pi restarted during a previous servo operation; physical position is unknown and the action was not repeated.", "actual_window_states": ["unknown", "unknown"]}
+            ack = {"status": "fault", "note": "Pi restarted during a previous actuator operation; output/window state is uncertain and the action was not repeated.", "actual_action": [None, None, None, None], "actual_window_states": ["unknown", "unknown"]}
             self.store.set_command_status(command_id, "ack_pending", ack)
             return {"command_id": command_id, "status": "fault_after_restart", "delivered": self._post_ack(command_id, ack)}
         self.store.set_command_status(command_id, "applying")
@@ -165,38 +167,76 @@ class CommandSync:
         action = command.get("action")
         if not isinstance(action, list) or len(action) != 4 or any(value not in (0, 1) for value in action):
             return {"status": "rejected", "note": "invalid action vector"}
-        if action[0] != 0 or action[1] != 0:
-            return {"status": "rejected", "note": "fan and light outputs are unavailable"}
         if self._mode() != "manual" or not _local_manual_armed():
-            return {"status": "rejected", "note": "window requests require locally armed supervised manual mode"}
+            return {"status": "rejected", "note": "four-output requests require locally armed supervised manual mode"}
         try:
-            hardware = _load_hardware_config()
-            outputs = self.output_factory(
-                hardware,
-                physical_enable=True,
-                supervised_confirmation=os.environ.get("CIEQ_SUPERVISED_CONFIRMATION", ""),
-            )
+            if self._outputs is None:
+                hardware = _load_hardware_config()
+                self._outputs = self.output_factory(
+                    hardware,
+                    physical_enable=True,
+                    supervised_confirmation=os.environ.get("CIEQ_SUPERVISED_CONFIRMATION", ""),
+                )
+            outputs = self._outputs
         except (DriverUnavailable, OSError, ValueError, KeyError) as exc:
-            return {"status": "rejected", "note": f"servo safety gate: {exc}"}
-        angles: list[float] = []
+            return {"status": "rejected", "note": f"actuator safety gate: {exc}", "actual_action": [None, None, None, None], "actual_window_states": ["unknown", "unknown"]}
         try:
-            for window, action_value in ((1, action[2]), (2, action[3])):
-                result = outputs.command_window(window, "open" if action_value else "closed")
-                angles.append(float(result["commanded_angle_deg"]))
+            result = outputs.command_action(action)
         except Exception as exc:
-            return {"status": "fault", "note": f"servo command stopped; window position remains unknown: {type(exc).__name__}", "actual_window_states": ["unknown", "unknown"]}
-        finally:
-            outputs.close()
+            self.close()
+            return {"status": "fault", "note": f"actuator command stopped: {type(exc).__name__}; physical load/window state may be unknown", "actual_action": [None, None, None, None], "actual_window_states": ["unknown", "unknown"]}
+        status = "applied" if not result.get("blocked_actions") else "rejected" if result.get("actual_action") == [None, None, None, None] else "fault"
+        blocked = result.get("blocked_actions", [])
+        self.store.set_sync_state("actual_action", json.dumps(result.get("actual_action", [None, None, None, None])))
+        if not blocked:
+            self.store.set_sync_state(
+                "manual_action",
+                json.dumps({"action": list(action), "expires_at": command["expires_at"]}),
+            )
+        previous_requested_raw = self.store.get_sync_state("requested_action")
+        try:
+            previous_requested = json.loads(previous_requested_raw) if previous_requested_raw else [None, None, None, None]
+        except (TypeError, ValueError):
+            previous_requested = [None, None, None, None]
+        blocked_names = {item.get("actuator") for item in blocked if isinstance(item, dict)}
+        accepted_requested = list(previous_requested)
+        changed = {}
+        for index, name in enumerate(("fan", "light", "window1", "window2")):
+            if name not in blocked_names:
+                accepted_requested[index] = action[index]
+                if previous_requested[index] != action[index]:
+                    changed[str(index)] = time.time()
+        self.store.set_sync_state("requested_action", json.dumps(accepted_requested))
+        previous_changes_raw = self.store.get_sync_state("actuator_last_change")
+        try:
+            previous_changes = json.loads(previous_changes_raw) if previous_changes_raw else {}
+        except (TypeError, ValueError):
+            previous_changes = {}
+        previous_changes.update(changed)
+        self.store.set_sync_state("actuator_last_change", json.dumps(previous_changes))
+        note = "GPIO relay command state is acknowledged; fan/light load operation has no feedback. Servo positions remain unknown."
+        if blocked:
+            note += " Blocked: " + ", ".join(str(item.get("actuator")) for item in blocked if isinstance(item, dict))
         return {
-            "status": "applied",
-            "actual_action": [0, 0, None, None],
+            "status": status,
+            "actual_action": result.get("actual_action", [None, None, None, None]),
             "actual_window_states": ["unknown", "unknown"],
-            "servo_commanded_angles_deg": angles,
-            "note": "servo angles were commanded; physical window positions have no feedback",
+            "servo_commanded_angles_deg": result.get("servo_commanded_angles_deg", [None, None]),
+            "blocked_actions": blocked,
+            "actuator_availability": result.get("availability"),
+            "relay_feedback": result.get("relay_feedback"),
+            "note": note,
         }
 
     def _mode(self) -> str:
         return self.store.get_sync_state("controller_mode", "shadow") or "shadow"
+
+    def close(self) -> None:
+        if self._outputs is not None:
+            try:
+                self._outputs.close()
+            finally:
+                self._outputs = None
 
     def _post_ack(self, command_id: str, ack: dict[str, Any]) -> bool:
         try:

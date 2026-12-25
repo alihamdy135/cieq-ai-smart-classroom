@@ -208,18 +208,23 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late Map<String, double> values;
+  String occupancyOverride = 'auto';
   bool saving = false;
   String? notice;
   @override
   void initState() {
     super.initState();
     values = _numberSettings(widget.value);
+    occupancyOverride = _occupancyOverride(widget.value);
   }
 
   @override
   void didUpdateWidget(covariant SettingsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.value != widget.value) values = _numberSettings(widget.value);
+    if (oldWidget.value != widget.value) {
+      values = _numberSettings(widget.value);
+      occupancyOverride = _occupancyOverride(widget.value);
+    }
   }
 
   @override
@@ -258,6 +263,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: values[item.$1] ?? item.$3,
                 onChanged: (v) => setState(() => values[item.$1] = v),
               ),
+            DropdownButtonFormField<String>(
+              value: occupancyOverride,
+              decoration: const InputDecoration(
+                labelText: 'Occupancy override',
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'auto',
+                  child: Text('Automatic · PIR motion history'),
+                ),
+                DropdownMenuItem(
+                  value: 'occupied',
+                  child: Text('Teacher says occupied'),
+                ),
+                DropdownMenuItem(
+                  value: 'vacant',
+                  child: Text('Teacher says vacant'),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => occupancyOverride = value);
+              },
+            ),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
@@ -298,6 +326,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final result = await widget
           .onSave((widget.value['version'] as num?)?.toInt() ?? 0, {
             ...values,
+            'occupancy_override': occupancyOverride,
             'occupancy_grace_seconds':
                 (values['occupancy_grace_seconds'] ?? 300).round(),
           });
@@ -561,6 +590,11 @@ Map<String, double> _numberSettings(Map<String, dynamic> raw) {
           : entry.value,
   };
 }
+
+String _occupancyOverride(Map<String, dynamic> raw) =>
+    const {'auto', 'occupied', 'vacant'}.contains(raw['occupancy_override'])
+    ? raw['occupancy_override'] as String
+    : 'auto';
 
 String _readable(dynamic value) => value == null
     ? '—'

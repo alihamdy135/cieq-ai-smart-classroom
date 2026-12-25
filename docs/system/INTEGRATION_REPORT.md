@@ -1,39 +1,28 @@
 # Integration report
 
-## Scope integrated in this branch update
+## Implemented in the integration worktree
 
-- Simplified edge pin/device profile and opt-in Pi sensors for the connected components listed in `hardware/WIRING_AND_READINESS.md`.
-- Retained the exact shared model input order and four-action order `[fan, light, window1, window2]`. No `ml/` model features or action order were changed.
-- Added window-only safety arbitration, occupancy grace handling, teacher targets, unavailable fan/light enforcement and separate requested/allowed/actual/commanded-angle/unknown-position fields.
-- Added durable local settings and command state, command polling/expiry/idempotency, restart fault acknowledgement, and explicit local/manual/output arming gates.
-- Updated Flutter overview/history/settings/control/notification paths for the final components. In-app phone microphone capture is opt-in and stores/sends a derived dBFS value only.
-- Updated API validation and route/storage code for raw ADC diagnostics, room-authenticated mobile noise samples and unknown-position servo acknowledgements.
-- Rewrote setup, hardware evidence and implementation documentation for this profile.
+- Four-action order remains `[fan, light, window1, window2]`; the 41-feature order is unchanged. Agent A package `cieq-full-control-ppo-seed42-v1.1.0` loads only for shadow inference. The manifest reports `safety_gate_passed: false`, no selected model, no physical approval, and automatic outputs disabled. Artifact executability does not approve its use for physical control.
+- BMP280, BH1750, ADS1115/MQ-135, PIR and ALSA microphone input stay in the sensor layer. MQ values use a ten-sample median and only become a relative 0–100 index after divider verification. Missing values remain null and retain quality flags.
+- GPIO27 and GPIO22 relay outputs and GPIO13/GPIO26 servos have separate readiness gates, power checks, polarity and interface checks, bounded dwell, fail-inactive relay startup, and explicit interactive supervised tests.
+- Environmental arbitration combines heat, low illuminance, relative gas index, PIR occupancy/grace, teacher occupancy override, raw policy proposals and per-output availability. Noise only creates notifications.
+- Edge events preserve raw model action, safety-filtered action, blocked bits, availability, latency, model version, actual GPIO acknowledgement, and unconfirmed servo position separately. Transition-based alert events are persisted to SQLite/outbox and sync over authenticated HTTPS into MongoDB `notifications`.
+- Flutter manual controls now include the fan, strip and two windows; the dashboard exposes their action trace and the 41-feature model metadata; room settings include occupancy override.
+- API manual action validation and command acknowledgements accept the four-output vector. Relay acknowledgements describe GPIO command state only, not proof the load worked. Window state stays unknown without feedback.
 
-## Acceptance status
+## Not verified
 
-| Layer | Status | Evidence / gap |
-|---|---|---|
-| Shared contracts | Local syntax validated | 41 policy feature names and action order kept unchanged; contract tests are among the 23 passing Python tests |
-| Edge Python | Passed local test suite | 26 tests; fake sensors and mocked output/HTTP only |
-| SQLite | Local tests pass | WAL/outbox, replay conflict, settings/command persistence and retry covered by software tests |
-| Physical Pi | Not verified | SSH socket access blocked; no sensor measurements or servo actuation |
-| Next.js/MongoDB | Changes authored; build/tests pending | npm registry unavailable; isolated Mongo integration not run |
-| Flutter | Changes authored; build/tests pending | pub.dev unavailable; no generated lockfile update and no web/APK build |
-| Firebase/Vercel | Not redeployed | No new deployment or production verification claimed |
-| Agent 2 policy | Pending integration | Current policy is local mock/shadow; exported artifact, scaler, decoder, signature/checksum and golden vectors remain required |
+| Path | Evidence/status |
+|---|---|
+| Four-output schema and Python tests | `python3 -m compileall -q edge/cieq ml/rl` and `python3 -m unittest discover -s edge/tests -q`: passed (29 tests) |
+| Agent A model and edge preprocessor | All 1,000 supplied vectors: zero action mismatches; max logit absolute error `2.2249e-7`; max edge feature-vector error `0.0` |
+| Flutter source formatting | Dart formatter passed on the four changed Dart files; analyzer/build blocked by read-only Flutter SDK and Dart state paths |
+| Backend test/build | Not run: backend dependencies are absent and offline npm cache has no package metadata; package-lock generation blocked without registry access |
+| Device transport | Authenticated HTTPS batches and bounded command/config polling |
+| Pi wiring, relay module, supplies, undervoltage | Not verified; Pi SSH socket could not be opened from this executor |
+| Actual sensor measurements / combined operation | Not tested here |
+| RL model | `cieq-full-control-ppo-seed42-v1.1.0` loads and can run in shadow. The release safety gate failed; no policy is selected or approved for physical automatic actuation |
+| MongoDB live writes / Vercel deployment | Not run by this change; production backend previously audited as legacy, not the v1 integration API |
+| Firebase Hosting deployment / APK | Not run by this change; deployment still requires passing CI and owner-controlled release credentials/approval |
 
-## Important behavior
-
-Events are queued locally and sent to the server using the device credential. Room teacher operations use Firebase ID-token verification and the existing room ACL. The app's mobile noise endpoint requires room authorization. Device/API errors leave the record queued or command pending/rejected; they do not cause the UI to claim a command ran. `actual_window_states` stays `unknown` because the simplified wiring has no mechanical feedback.
-
-Auto mode is locked in the edge command executor and UI until an approved deployable policy and physical commissioning are complete. Manual servo movement additionally needs an in-person operator, separate power verification, measured endpoints, local environment arming, non-expired command and a successful output driver initialization.
-
-## Remaining end-to-end work
-
-1. Re-run dependency installs and full CI with the pinned Flutter/Node toolchains when package registries are reachable.
-2. Configure the Pi only after SSH and physical identity are verified; run the per-sensor tests and store actual output logs.
-3. Measure MQ divider/baseline/span and servo electrical/mechanical endpoints; resolve power flags before unloaded supervised movements.
-4. Run API integration against an isolated MongoDB and Firebase Auth test/emulator project, including room-001 ACL and command ACK replay/fault tests.
-5. Validate edge sync through a network drop/restart/partial ACK and 24-hour offline simulation, then test with real Pi sensor events.
-6. Integrate Agent 2's export and golden vectors, stay in shadow, then request owner review before any automatic physical control or production promotion.
+Keep mode in shadow. Do not set the local physical-output gates until power, wiring, relay polarity/interface, calibration, servo endpoints and supervised tests have passed. The full connection is not yet verified end-to-end.

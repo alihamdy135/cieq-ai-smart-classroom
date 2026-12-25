@@ -100,11 +100,13 @@ def main(argv: list[str] | None = None) -> int:
     sensor = sub.add_parser("test-sensor", help="read one sensor; simulated unless --physical is supplied")
     sensor.add_argument("name", choices=["bmp280", "bh1750", "ads1115", "mq135", "pir", "microphone"])
     sensor.add_argument("--physical", action="store_true", help="open physical sensors in read-only mode")
-    actuator = sub.add_parser("test-actuator", help="supervised unloaded servo test; never run remotely")
-    actuator.add_argument("name", choices=["window1", "window2"])
-    actuator.add_argument("--target", choices=["open", "closed"], required=True)
+    actuator = sub.add_parser("test-actuator", help="supervised output test; never run remotely")
+    actuator.add_argument("name", choices=["fan", "light", "window1", "window2", "both-windows", "all"])
+    actuator.add_argument("--target", choices=["on", "off", "open", "closed"])
     actuator.add_argument("--unloaded", action="store_true", help="confirm servo horn/linkage is unloaded")
     actuator.add_argument("--confirm-physical", action="store_true", help="require interactive supervised confirmation")
+    system_test = sub.add_parser("test-system", help="combined sensor and four-output test; supervised only")
+    system_test.add_argument("--confirm-physical", action="store_true")
     sub.add_parser("sample")
     run = sub.add_parser("run", help="run the local shadow collector continuously")
     run.add_argument("--sample-interval", "--interval", type=float, default=5.0)
@@ -173,15 +175,22 @@ def main(argv: list[str] | None = None) -> int:
             if driver is not None:
                 driver.close()
     if args.command == "test-actuator":
-        if not args.confirm_physical or not args.unloaded:
-            print("BLOCKED: requires --confirm-physical and --unloaded; no physical output was opened.", file=sys.stderr)
+        servo_test = args.name in {"window1", "window2", "both-windows", "all"}
+        if not args.confirm_physical or (servo_test and not args.unloaded):
+            print("BLOCKED: requires --confirm-physical and (for servo paths) --unloaded; no physical output was opened.", file=sys.stderr)
             return 2
         if not sys.stdin.isatty():
             print("BLOCKED: supervised actuator test requires an interactive terminal.", file=sys.stderr)
             return 2
         try:
             power = _power_check()
-            expected = f"MOVE {args.name} {args.target.upper()}"
+            if args.target is None and args.name != "all":
+                parser.error("test-actuator requires --target on/off for relays or open/closed for windows")
+            if args.name in {"fan", "light"} and args.target not in {"on", "off"}:
+                parser.error("fan and light targets must be on or off")
+            if args.name in {"window1", "window2", "both-windows"} and args.target not in {"open", "closed"}:
+                parser.error("window targets must be open or closed")
+            expected = f"TEST {args.name.upper()} {(args.target or 'ON_THEN_OFF').upper()}"
             confirmation = input(f"Confirm external power and unloaded servo. Type {expected!r} to move: ").strip()
             if confirmation != expected:
                 print("Cancelled; no output was opened.", file=sys.stderr)
@@ -189,10 +198,64 @@ def main(argv: list[str] | None = None) -> int:
             config = json.loads(HARDWARE_CONFIG.read_text(encoding="utf-8"))
             driver = RaspberryPiOutputs(config, physical_enable=True, supervised_confirmation="SUPERVISED_HARDWARE_READY")
             try:
-                result = driver.command_window(1 if args.name == "window1" else 2, args.target)
+                if args.name == "all":
+                    if not all(driver.availability):
+                        raise DriverUnavailable("combined test requires all four output paths to be commissioned")
+                    active = driver.command_action([1, 1, 1, 1])
+                    time.sleep(1.0)
+                    safe_off = driver.command_action([0, 0, 0, 0], force_safe_off=True)
+                    result = {"activation": active, "safe_off": safe_off}
+                elif args.name in {"fan", "light"}:
+                    index = 0 if args.name == "fan" else 1
+                    if not driver.availability[index]:
+                        raise DriverUnavailable(f"requested path is not commissioned; availability={driver.availability}")
+                    result = driver.command_relay(args.name, args.target)
+                elif args.name in {"window1", "window2"}:
+                    window = int(args.name[-1])
+                    index = window + 1
+                    if not driver.availability[index]:
+                        raise DriverUnavailable(f"requested path is not commissioned; availability={driver.availability}")
+                    result = driver.command_window(window, args.target, force=args.target == "closed")
+                else:
+                    if not all(driver.availability[2:]):
+                        raise DriverUnavailable(f"both servo paths must be commissioned; availability={driver.availability}")
+                    result = driver.command_windows(args.target, force=args.target == "closed")
             finally:
                 driver.close()
             print(json.dumps({"power": power, "servo_result": result, "hardware_opened": True}, indent=2))
+            return 0
+        except (DriverUnavailable, OSError, ValueError, KeyError) as exc:
+            print(f"BLOCKED: {exc}", file=sys.stderr)
+            return 2
+    if args.command == "test-system":
+        if not args.confirm_physical:
+            print("BLOCKED: add --confirm-physical; no physical output was opened.", file=sys.stderr)
+            return 2
+        if not sys.stdin.isatty():
+            print("BLOCKED: combined hardware test requires an interactive supervised terminal.", file=sys.stderr)
+            return 2
+        try:
+            power = _power_check()
+            confirmation = input("This will sample sensors, briefly request all four outputs ON, then force them OFF. Type 'RUN FOUR OUTPUT SYSTEM TEST': ").strip()
+            if confirmation != "RUN FOUR OUTPUT SYSTEM TEST":
+                print("Cancelled; no output was opened.", file=sys.stderr)
+                return 2
+            sensors = _physical_sensors()
+            try:
+                observation = sensors.sample()
+            finally:
+                sensors.close()
+            config = json.loads(HARDWARE_CONFIG.read_text(encoding="utf-8"))
+            outputs = RaspberryPiOutputs(config, physical_enable=True, supervised_confirmation="SUPERVISED_HARDWARE_READY")
+            try:
+                if not all(outputs.availability):
+                    raise DriverUnavailable(f"combined test requires all four output paths; availability={outputs.availability}")
+                active = outputs.command_action([1, 1, 1, 1])
+                time.sleep(1.0)
+                safe_off = outputs.command_action([0, 0, 0, 0], force_safe_off=True)
+            finally:
+                outputs.close()
+            print(json.dumps({"status": "completed_supervised_test", "power": power, "sensor_observation": observation, "activation": active, "safe_off": safe_off, "hardware_opened": True}, indent=2))
             return 0
         except (DriverUnavailable, OSError, ValueError, KeyError) as exc:
             print(f"BLOCKED: {exc}", file=sys.stderr)
@@ -224,6 +287,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"BLOCKED: {exc}", file=sys.stderr)
                 return 2
         runtime = EdgeRuntime(store, sensors=sensors)
+        command_sync = CommandSync(store)
         started = time.monotonic()
         next_sample = started
         next_log = started
@@ -245,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
                         next_control = now + args.control_interval
                 now = time.monotonic()
                 if now >= next_sync:
-                    print(json.dumps({"sync": sync_once(store), "commands": CommandSync(store).once()}), flush=True)
+                    print(json.dumps({"sync": sync_once(store), "commands": command_sync.once()}), flush=True)
                     next_sync = now + args.sync_interval
                 time.sleep(min(0.25, args.sample_interval))
         except KeyboardInterrupt:
@@ -254,9 +318,14 @@ def main(argv: list[str] | None = None) -> int:
             close = getattr(sensors, "close", None)
             if close:
                 close()
+            command_sync.close()
     if args.command == "sync":
         events = sync_once(store)
-        commands = CommandSync(store).once()
+        command_sync = CommandSync(store)
+        try:
+            commands = command_sync.once()
+        finally:
+            command_sync.close()
         print(json.dumps({"events": events, "commands": commands}))
         return 0 if events["status"] in {"ok", "idle"} and commands["status"] in {"ok", "blocked"} else 2
     if args.command == "set-mode":

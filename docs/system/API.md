@@ -22,12 +22,13 @@ The API is a Next.js App Router application in `backend/`. Route handlers use th
 | `GET /api/v1/rooms/{roomId}/history` | Room ACL | Bounded time-filtered event page |
 | `GET, PUT /api/v1/rooms/{roomId}/settings` | Room ACL | Read or version-check room preferences |
 | `GET /api/v1/rooms/{roomId}/status` | Room ACL | Device heartbeat and acknowledged state |
+| `GET /api/v1/rooms/{roomId}/notifications` | Room ACL | Bounded, recent synced alert transitions from the Pi |
 | `GET /api/v1/rooms/{roomId}/model` | Room ACL | Latest approved model metadata, or explicit empty state |
 | `POST /api/v1/rooms/{roomId}/feedback` | Room ACL | Consent-bound teacher feedback linked to an event |
 | `POST /api/v1/rooms/{roomId}/microphone` | Room ACL | Mobile microphone dBFS feature only; raw audio rejected/not accepted |
 | `POST /api/v1/rooms/{roomId}/commands` | Room ACL | Create expiring mode, manual-action or sync proposal |
 | `GET /api/v1/rooms/{roomId}/commands/{commandId}` | Room ACL | Read command status and actual acknowledgement |
-| `POST /api/v1/device/events/batch` | Device scope | Validate and idempotently ingest up to 100 events |
+| `POST /api/v1/device/events/batch` | Device scope | Validate and idempotently ingest up to 100 telemetry, decision, health, command-ack, and notification events |
 | `GET /api/v1/device/config` | Device scope | Read accepted settings and version |
 | `GET /api/v1/device/commands` | Device scope | Poll bounded unexpired commands |
 | `POST /api/v1/device/commands/{commandId}/ack` | Device scope | Record execution status and actual state returned by edge |
@@ -42,9 +43,11 @@ Routes and exact validation schemas should be checked against `backend/app/api/v
 
 Events have a UUID `event_id`, a UTC `observed_at`, source, room/device identity, and schema version. The server derives room/device scope from the authenticated credential rather than trusting a supplied room. A unique `(device_id,event_id)` index protects replay. Identical replay is acknowledged as a duplicate; a different payload under the same ID is rejected as a conflict.
 
-The `actual_action` vector is distinct from `policy_proposal`, `proposed_action`, and `allowed_action`; window values can be null when position is unknown. Servo acknowledgements store commanded angles separately and keep physical window states `unknown` in this configuration. A command is not acknowledged as applied until the Pi reports the result. The edge refuses auto mode and rejects fan/light action bits. Model staging/approval does not itself activate a policy on hardware.
+The frozen action order is `[fan, light, window1, window2]`. Each action may be `0`, `1`, or `null` in `actual_action`; `null` means the Pi cannot confirm an output state. `policy_proposal`, `proposed_action`, `allowed_action`, `blocked_action`, and `actual_action` are distinct fields. Relay acknowledgements report the GPIO command state, not load feedback; servo acknowledgements record commanded angles while physical window positions remain `unknown`. A four-output command is preflighted as a whole so an unavailable channel or active dwell gate rejects it without partially applying the other outputs. The edge refuses automatic mode and remains shadow-only until model approval and supervised commissioning. Model staging/approval does not itself activate a policy on hardware.
 
 The mobile microphone request contains a sample UUID, UTC sample timestamp, dBFS level and `mobile_microphone` source. It is rate limited, room-authorized and idempotent by `(room_id, sample_id)`. The route does not accept PCM/audio bytes. Mobile measurement is device-relative dBFS and must not be displayed as calibrated dBA.
+
+The Pi raises notification events only on state transitions for high temperature, poor relative air quality, excessive dBFS noise, required sensor faults, or safety-blocked actions. Events have a UUID notification ID equal to the envelope event ID and carry only the alert code, severity, message, source telemetry ID and bounded details. MongoDB stores them in `notifications` with a unique `(device_id, notification_id)` index. `GET /api/v1/rooms/{roomId}/notifications?limit=20&status=active` returns the recent room-scoped event page. Pi-offline warnings are derived by the app from the device heartbeat because the disconnected Pi cannot send an alert.
 
 ## Local setup and database
 

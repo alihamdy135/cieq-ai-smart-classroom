@@ -38,3 +38,37 @@ class FakeSensors:
             "quality": quality,
             "sensor_metadata": metadata,
         }
+
+
+class FakeOutputs:
+    """In-memory four-actuator driver. It never opens GPIO or powers a load."""
+
+    def __init__(self, *_args, **_kwargs):
+        self.availability = [True, True, True, True]
+        self.state: list[int | None] = [0, 0, None, None]
+        self.calls: list[list[int]] = []
+        self.angles = {1: None, 2: None}
+
+    def command_action(self, action, **_kwargs):
+        requested = [int(value) for value in action]
+        self.state = [requested[0], requested[1], None, None]
+        for window, value in ((1, requested[2]), (2, requested[3])):
+            self.angles[window] = 140.0 if value else 25.0
+        self.calls.append(requested)
+        return {
+            "status": "applied",
+            "requested_action": requested,
+            "actual_action": list(self.state),
+            "actual_window_states": ["unknown", "unknown"],
+            "servo_commanded_angles_deg": [self.angles[1], self.angles[2]],
+            "availability": list(self.availability),
+            "blocked_actions": [],
+            "relay_feedback": "simulated_driver_only_no_gpio",
+        }
+
+    def command_window(self, window, target):
+        requested = [*self.state[:2], int(window == 1 and target == "open"), int(window == 2 and target == "open")]
+        return self.command_action(requested)
+
+    def close(self):
+        return None

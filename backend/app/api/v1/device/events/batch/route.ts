@@ -8,6 +8,22 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const BatchSchema = z.object({ events: z.array(EventSchema).min(1).max(100) }).strict();
 
+async function persistNotification(db: Awaited<ReturnType<typeof getDb>>, event: z.infer<typeof EventSchema>) {
+  if (event.event_type !== "notification") return;
+  const payload = event.payload as Record<string, unknown>;
+  await db.collection("notifications").updateOne(
+    { device_id: event.device_id, notification_id: payload.notification_id },
+    { $setOnInsert: {
+      notification_id: payload.notification_id, event_id: event.event_id,
+      source_event_id: payload.source_event_id, device_id: event.device_id,
+      room_id: event.room_id, code: payload.code, status: payload.status,
+      severity: payload.severity, message: payload.message, details: payload.details || {},
+      observed_at: new Date(event.observed_at), received_at: new Date(), source: event.source,
+    } },
+    { upsert: true },
+  );
+}
+
 export async function POST(request: Request) {
   try {
     const device = await requireDevice(request);
@@ -26,7 +42,10 @@ export async function POST(request: Request) {
       const fingerprint = stableFingerprint(event);
       const existing = await db.collection("events").findOne({ device_id: device.deviceId, event_id: event.event_id }, { projection: { payload_sha256: 1 } });
       if (existing) {
-        if (existing.payload_sha256 === fingerprint) duplicate_ids.push(event.event_id);
+        if (existing.payload_sha256 === fingerprint) {
+          await persistNotification(db, event);
+          duplicate_ids.push(event.event_id);
+        }
         else rejected.push({ event_id: event.event_id, code: "event_id_payload_conflict", retryable: false });
         continue;
       }
@@ -36,11 +55,15 @@ export async function POST(request: Request) {
           payload_sha256: fingerprint,
           received_at: new Date(),
         });
+        await persistNotification(db, event);
         accepted_ids.push(event.event_id);
       } catch (error) {
         if (error && typeof error === "object" && "code" in error && error.code === 11000) {
           const raced = await db.collection("events").findOne({ device_id: device.deviceId, event_id: event.event_id }, { projection: { payload_sha256: 1 } });
-          if (raced?.payload_sha256 === fingerprint) duplicate_ids.push(event.event_id);
+          if (raced?.payload_sha256 === fingerprint) {
+            await persistNotification(db, event);
+            duplicate_ids.push(event.event_id);
+          }
           else rejected.push({ event_id: event.event_id, code: "event_id_payload_conflict", retryable: false });
         } else {
           rejected.push({ event_id: event.event_id, code: "storage_unavailable", retryable: true });

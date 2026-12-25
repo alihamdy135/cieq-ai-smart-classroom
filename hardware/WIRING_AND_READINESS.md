@@ -1,48 +1,50 @@
-# CIEQ-AI final wiring and readiness
+# CIEQ-AI full four-output wiring and readiness
 
-This map is the implementation target. It is not evidence that the Pi wiring has been physically verified. No voltage, I2C address, microphone card, servo endpoint, or motor movement is claimed as measured from this work session.
+This is the software target map, not proof that the connected Pi matches it. No GPIO, relay polarity, external rail, or load behavior was physically inspected in this session.
 
-## Active component profile
+## Pin and interface map
 
-| Component | Interface | BCM GPIO / physical pin | Address / input | Code status |
-|---|---|---:|---|---|
-| BMP280 | I2C | SDA 2 / pin 3; SCL 3 / pin 5 | `0x76` | Read-only driver; physical scan pending |
-| BH1750 | I2C | SDA 2 / pin 3; SCL 3 / pin 5 | `0x23` | Read-only driver; physical scan pending |
-| ADS1115 + MQ-135 | I2C + analog | SDA 2 / pin 3; SCL 3 / pin 5 | ADS `0x48`, A0 | Read-only raw ADC path; relative index stays uncalibrated until divider and calibration are recorded |
-| PIR | GPIO input | BCM 17 / pin 11 | 3.3 V logic | Motion history and vacancy grace; not a people counter |
-| Microphone | ALSA capture or app microphone | ALSA card/device, or mobile browser/Android permission | Mono/stereo supported | dBFS features only; PCM is not retained or uploaded |
-| Window 1 servo | PWM signal | BCM 13 / pin 33 | Configured angle endpoints | Output disabled until rail and angle checks are set in local config |
-| Window 2 servo | PWM signal | BCM 26 / pin 37 | Configured angle endpoints | Output disabled until rail and angle checks are set in local config |
+| Component | BCM GPIO | Physical header pin | Interface / address | Driver readiness gate |
+|---|---:|---:|---|---|
+| I2C SDA | 2 | 3 | I2C bus 1 | 3.3 V compatible pull-ups |
+| I2C SCL | 3 | 5 | I2C bus 1 | 3.3 V compatible pull-ups |
+| BMP280 | — | — | `0x76` | I2C scan + independent read |
+| BH1750 | — | — | `0x23` | I2C scan + independent read |
+| ADS1115 | — | — | `0x48`, A0 | I2C scan, gain and voltage ceiling |
+| MQ-135 | — | — | ADS1115 A0 | Verified divider; 10-sample median; 0.250–0.600 V module range |
+| PIR | 17 | 11 | 3.3 V GPIO input | Motion history and occupancy grace |
+| Fan relay IN1 | 27 | 13 | Binary relay output | 3.3 V interface, polarity, external fan supply verified |
+| LED Strip relay IN2 | 22 | 15 | Binary relay output | 3.3 V interface, polarity, external strip supply verified |
+| Servo 1 / window 1 | 13 | 33 | PWM signal | Separate servo rail, common ground, measured pulse/angle endpoints |
+| Servo 2 / window 2 | 26 | 37 | PWM signal | Separate servo rail, common ground, measured pulse/angle endpoints |
+| I2S microphone | 18, 19, 20 | 12, 35, 38 | BCLK, LRCLK, data (only if INMP441 is installed) | Installed OS overlay and ALSA card verified |
 
-The policy input remains 41 ordered features. The action vector remains `[fan, light, window1, window2]`. Fan and light are unavailable, and API and edge gates force those action entries to zero. Without limit switches or another feedback sensor, the system records commanded servo angles separately and keeps physical window position `unknown`.
+No DHT11, LDR, OLED, buzzer, push buttons or limit switches are required. GPIO numbering is BCM.
 
-## Pin map review
+## Electrical interlocks
 
-The listed pin assignments do not overlap: the I2C bus uses BCM 2/3, PIR uses BCM 17, and the servo signals use BCM 13/26. Confirm the physical header numbering and ground before powering any signal. The Pi uses 3.3 V GPIO; never put a 5 V signal on an input pin.
+- The relay driver keeps both relay outputs inactive at process start and on process close. It will not open a relay channel until its polarity and 3.3 V interface have been checked and the matching external load supply is marked verified in the local, protected hardware config.
+- Never connect a relay module that drives 5 V into a Pi GPIO. Confirm the exact relay board input circuit and use an appropriate transistor/level interface if required.
+- Fan, LED strip and servos use correctly rated separate supplies. Do not power loads through GPIO or a breadboard high-current path. Check fuse, current and common-ground requirements from the component datasheets.
+- `vcgencmd get_throttled` is checked before output initialization and before each requested output change. Active undervoltage blocks output commands. Historical flags are reported for investigation.
+- Servo endpoints and pulse bounds are measured and clamped before commissioning. The first test is unloaded and supervised. No mechanical position feedback exists; commanded angles do not prove a window reached an endpoint.
+- Fan/LED state is only the GPIO relay command state. There is no current, rotation, or illumination feedback sensor.
+- MQ-135 module voltage is converted to the verified ADS-side/module ratio, median-filtered over exactly 10 samples, then mapped to API relative index 0–100 using 0.250–0.600 V. The normalized RL feature is API index / 100 exactly once. No CO2 accuracy is claimed.
+- Microphone PCM is transient in memory only. The system reports dBFS, not calibrated dBA.
 
-## Electrical and calibration checks before servo power
+## Readiness gates
 
-- Keep each servo on a separate regulated supply sized for its stall current. Do not power servos from a Pi GPIO, breadboard power path, or an unverified Pi 5 V budget. Join signal and supply ground according to the servo and supply datasheets.
-- Before enabling the servo path, check for current undervoltage/throttling with `vcgencmd get_throttled`. Any active fault blocks a movement test. Investigate a historical undervoltage flag before relying on the supply.
-- Disconnect the servo horn/linkage for the first movement test. Confirm the external supply and polarity, then measure safe closed/open angles and pulse widths for each servo. Do not assume 0° and 180° are safe mechanical endpoints.
-- The application does not show a window as open/closed from a commanded angle. No limit switch or position feedback is in this profile.
-- Verify the MQ-135 module output at the divider and ADS1115 A0. The ADS input must stay within its supply range (at most 3.3 V here). Record the divider ratio; `gas_baseline_v` and `gas_span_v` are ADC-side voltages after the divider. The app calls the resulting number a relative gas index, never CO₂.
-- Use only 3.3 V-compatible I2C pull-ups. Check the combined pull-up resistance if multiple breakout boards include resistors.
-- For an INMP441, inspect the Pi OS release's installed overlay documentation and `arecord -l`/`arecord -L`. A configured ALSA capture card must exist before enabling `microphone_source=alsa_i2s`. Do not treat an I2S boot parameter by itself as a working sound card.
+The example config leaves the relay interface/polarity, all external supplies, MQ divider, and servo endpoints unverified. Therefore physical output availability is false by default and automatic mode is locked. Enable each output separately only after the corresponding wiring and electrical check has been recorded. A partial hardware installation produces per-output availability rather than an assumed all-ready mask.
 
-## Explicitly excluded
-
-DHT11, LDR, OLED, buzzers, push buttons, fan, relays, LED strip and limit switches are not part of this deployment profile. The software must not require or label those devices as active.
-
-## Readiness record
-
-| Check | Result |
+| Check | Evidence status |
 |---|---|
-| Proposed BCM/physical pin mapping reviewed for code collisions | Pass (static review only) |
-| Actual Pi header wiring verified | Not verified in this session |
-| BMP280/BH1750/ADS1115 I2C addresses detected on Pi | Not tested; Pi SSH probe was blocked by session networking |
-| MQ-135 divider voltage and calibration | Not measured; gas index remains uncalibrated |
-| PIR grace behavior on physical input | Not tested |
-| ALSA microphone capture source/card | Not tested; set card/device after checking installed OS |
-| Servo power, pulse bounds, endpoints, clearance | Not tested; physical outputs remain disabled |
-| Servo movement | Not performed |
+| BCM-to-physical pin map checked for internal collision | Static review only; no conflicts found |
+| Actual Pi wiring checked against this map | Not verified in this session |
+| Relay IN1/IN2 polarity and 3.3 V interface | Not verified |
+| External fan, strip, and servo supplies/current ratings | Not verified |
+| Fan and LED ON/OFF | Not run |
+| Both servos together | Not run |
+| Combined sensor and actuator operation | Not run |
+| I2C sensor values, MQ calibration, PIR and microphone | Not independently measured in this session |
+
+Use `python3 -m edge.cieq test-actuator ...` only from an interactive Pi terminal with a supervisor beside the hardware. Do not run it remotely. `test-system --confirm-physical` is a separate supervised all-output test and refuses unless all four paths are commissioned.

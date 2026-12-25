@@ -14,11 +14,21 @@ export const ActionSchema = z.tuple([
 ]);
 
 export const ActualActionSchema = z.tuple([
-  z.union([z.literal(0), z.literal(1)]),
-  z.union([z.literal(0), z.literal(1)]),
+  z.union([z.literal(0), z.literal(1), z.null()]),
+  z.union([z.literal(0), z.literal(1), z.null()]),
   z.union([z.literal(0), z.literal(1), z.null()]),
   z.union([z.literal(0), z.literal(1), z.null()]),
 ]);
+
+export const NotificationPayloadSchema = z.object({
+  notification_id: z.string().uuid(),
+  code: z.enum(["high_temperature", "poor_air_quality", "excessive_noise", "sensor_failure", "safety_blocked"]),
+  status: z.enum(["active", "resolved"]),
+  severity: z.enum(["info", "warning", "critical"]),
+  message: z.string().min(1).max(240),
+  source_event_id: z.string().uuid(),
+  details: z.record(z.string(), z.unknown()).default({}),
+}).strict();
 
 export const ObservationSchema = z.object({
   temperature_c: finiteNullable,
@@ -28,6 +38,7 @@ export const ObservationSchema = z.object({
   gas_index: finiteNullable,
   gas_adc_raw: z.number().int().min(0).max(65535).nullable().optional(),
   gas_adc_voltage_v: finiteNullable.optional(),
+  gas_module_voltage_v: finiteNullable.optional(),
   noise_left_dbfs: finiteNullable,
   noise_right_dbfs: finiteNullable,
   motion_recent: z.boolean().nullable(),
@@ -42,7 +53,7 @@ export const ObservationSchema = z.object({
     noise_right_dbfs: quality,
     motion_recent: quality,
   }).strict(),
-  sensor_metadata: z.record(z.object({
+  sensor_metadata: z.record(z.string(), z.object({
     sampled_at: z.string().datetime({ offset: true }),
     age_ms: z.number().int().nonnegative(),
     calibration_version: z.string().max(80).nullable(),
@@ -55,13 +66,22 @@ export const EventSchema = z.object({
   device_id: z.string().min(1).max(64),
   room_id: z.string().min(1).max(64),
   event_id: z.string().uuid(),
-  event_type: z.enum(["telemetry", "decision", "health", "command_ack"]),
+  event_type: z.enum(["telemetry", "decision", "health", "command_ack", "notification"]),
   observed_at: z.string().datetime({ offset: true }),
   clock_synced: z.boolean(),
   source: z.enum(["physical", "simulated", "replay"]),
   session_id: z.string().uuid(),
-  payload: z.record(z.unknown()).refine((v) => Object.keys(v).length > 0, "payload must not be empty"),
+  payload: z.record(z.string(), z.unknown()).refine((v) => Object.keys(v).length > 0, "payload must not be empty"),
 }).strict().superRefine((event, ctx) => {
+  if (event.event_type === "notification") {
+    const parsed = NotificationPayloadSchema.safeParse(event.payload);
+    if (!parsed.success) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["payload"], message: "invalid notification payload" });
+    } else if (parsed.data.notification_id !== event.event_id) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["payload", "notification_id"], message: "notification_id must equal event_id" });
+    }
+    return;
+  }
   if (event.event_type !== "telemetry") return;
   const observation = ObservationSchema.safeParse(event.payload.observation);
   if (!observation.success) {
@@ -148,6 +168,7 @@ export const SettingsSchema = z.object({
   gas_index_max: z.number().finite().min(0).max(100),
   noise_dbfs_max: z.number().finite().min(-100).max(0),
   occupancy_grace_seconds: z.number().int().min(60).max(3600),
+  occupancy_override: z.enum(["auto", "occupied", "vacant"]).default("auto"),
 }).strict();
 
 export const MobileNoiseSampleSchema = z.object({
@@ -159,10 +180,6 @@ export const MobileNoiseSampleSchema = z.object({
 
 export const CommandSchema = z.discriminatedUnion("type", [
   z.object({ command_id: z.string().uuid(), type: z.literal("set_mode"), mode: z.enum(["shadow", "auto", "manual", "safe"]), expires_at: z.string().datetime({ offset: true }) }).strict(),
-  z.object({ command_id: z.string().uuid(), type: z.literal("manual_action"), action: ActionSchema, expires_at: z.string().datetime({ offset: true }) }).strict().superRefine((value, ctx) => {
-    if (value.action[0] !== 0 || value.action[1] !== 0) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["action"], message: "fan and light are unavailable in the room-001 hardware profile" });
-    }
-  }),
+  z.object({ command_id: z.string().uuid(), type: z.literal("manual_action"), action: ActionSchema, expires_at: z.string().datetime({ offset: true }) }).strict(),
   z.object({ command_id: z.string().uuid(), type: z.literal("sync_now"), expires_at: z.string().datetime({ offset: true }) }).strict(),
 ]);

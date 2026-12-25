@@ -10,6 +10,7 @@ class TelemetryReading {
     required this.illuminanceLux,
     required this.gasIndex,
     required this.gasAdcVoltageV,
+    this.gasModuleVoltageV,
     this.gasAdcRaw,
     required this.noiseLeftDbfs,
     required this.noiseRightDbfs,
@@ -20,6 +21,9 @@ class TelemetryReading {
     required this.scoreCoveragePct,
     required this.scoreDimensionsPct,
     required this.requestedAction,
+    required this.policyProposal,
+    this.inferenceLatencyMs,
+    this.mode = 'unknown',
     required this.actualAction,
     required this.actualWindowStates,
     required this.modelVersion,
@@ -37,6 +41,7 @@ class TelemetryReading {
   final double? illuminanceLux;
   final double? gasIndex;
   final double? gasAdcVoltageV;
+  final double? gasModuleVoltageV;
   final int? gasAdcRaw;
   final double? noiseLeftDbfs;
   final double? noiseRightDbfs;
@@ -47,6 +52,9 @@ class TelemetryReading {
   final double scoreCoveragePct;
   final Map<String, double?> scoreDimensionsPct;
   final List<int?> requestedAction;
+  final List<int?> policyProposal;
+  final double? inferenceLatencyMs;
+  final String mode;
   final List<int?> actualAction;
   final List<String> actualWindowStates;
   final String? modelVersion;
@@ -121,6 +129,7 @@ class TelemetryReading {
       ),
       gasIndex: _number(observation['gas_index']),
       gasAdcVoltageV: _number(observation['gas_adc_voltage_v']),
+      gasModuleVoltageV: _number(observation['gas_module_voltage_v']),
       gasAdcRaw: observation['gas_adc_raw'] is num
           ? (observation['gas_adc_raw'] as num).toInt()
           : null,
@@ -139,6 +148,9 @@ class TelemetryReading {
         payload['dimensions_pct'],
       ).map((key, value) => MapEntry(key.toString(), _number(value))),
       requestedAction: requested,
+      policyProposal: _action(payload['policy_proposal']),
+      inferenceLatencyMs: _number(payload['inference_latency_ms']),
+      mode: payload['mode']?.toString() ?? 'unknown',
       actualAction: action,
       actualWindowStates: states,
       modelVersion:
@@ -164,6 +176,7 @@ class TelemetryReading {
         'gas_index': gasIndex,
         'gas_adc_raw': gasAdcRaw,
         'gas_adc_voltage_v': gasAdcVoltageV,
+        'gas_module_voltage_v': gasModuleVoltageV,
         'noise_left_dbfs': noiseLeftDbfs,
         'noise_right_dbfs': noiseRightDbfs,
         'motion_recent': motionRecent,
@@ -174,6 +187,9 @@ class TelemetryReading {
       'score_coverage_pct': scoreCoveragePct,
       'dimensions_pct': scoreDimensionsPct,
       'allowed_action': requestedAction,
+      'policy_proposal': policyProposal,
+      'inference_latency_ms': inferenceLatencyMs,
+      'mode': mode,
       'actual_action': actualAction,
       'actual_window_states': actualWindowStates,
       'model_version': modelVersion,
@@ -197,6 +213,7 @@ class TelemetryReading {
       illuminanceLux: 390 + (index % 9) * 20,
       gasIndex: null,
       gasAdcVoltageV: null,
+      gasModuleVoltageV: null,
       noiseLeftDbfs: -48 + (index % 6) * 1.2,
       noiseRightDbfs: -50 + (index % 5) * 1.4,
       motionRecent: index % 11 != 0,
@@ -228,6 +245,12 @@ class TelemetryReading {
         index % 3 == 0 ? 1 : 0,
         index % 3 == 1 ? 1 : 0,
       ],
+      policyProposal: <int?>[
+        0,
+        0,
+        index % 3 == 0 ? 1 : 0,
+        index % 3 == 1 ? 1 : 0,
+      ],
       actualAction: const <int?>[0, 0, null, null],
       actualWindowStates: const ['unknown', 'unknown'],
       modelVersion: null,
@@ -246,6 +269,7 @@ class TelemetryReading {
     illuminanceLux: null,
     gasIndex: null,
     gasAdcVoltageV: null,
+    gasModuleVoltageV: null,
     noiseLeftDbfs: null,
     noiseRightDbfs: null,
     motionRecent: null,
@@ -255,14 +279,23 @@ class TelemetryReading {
     scoreCoveragePct: 0,
     actualAction: [null, null, null, null],
     requestedAction: [null, null, null, null],
+    policyProposal: [null, null, null, null],
     scoreDimensionsPct: {},
     actualWindowStates: ['unknown', 'unknown'],
     modelVersion: null,
+    mode: 'unknown',
     stale: true,
   );
 }
 
 Map<String, dynamic> _map(dynamic value) =>
     value is Map ? value.cast<String, dynamic>() : <String, dynamic>{};
+List<int?> _action(dynamic value) => value is List
+    ? List<int?>.generate(4, (index) {
+        if (index >= value.length || value[index] == null) return null;
+        final item = value[index];
+        return item is num && (item == 0 || item == 1) ? item.toInt() : null;
+      })
+    : List<int?>.filled(4, null);
 double? _number(dynamic value) =>
     value is num && value.isFinite ? value.toDouble() : null;

@@ -104,11 +104,20 @@ export CIEQ_PHYSICAL_SENSORS=1
 
 The service example is `edge/systemd/cieq-edge.service.example`; it starts with mock defaults. Only after successful read-only tests should the Pi operator install a local service override that sets `CIEQ_MODE=physical` and `CIEQ_PHYSICAL_SENSORS=1`. Keep output enable and local manual arming unset. The configured loops are 5-second sensor acquisition, 10-second event storage, 60-second shadow inference/proposal, and 45-second sync/config/command polling.
 
-## 6. Servo power and supervised unloaded test
+## 6. Relay and servo power checks, then supervised unloaded tests
 
-Do not enable movement until the separate servo supply, common ground, polarity, supply current margin, signal wiring, physical clearance and local disable are checked. Do not drive the servos from GPIO or a breadboard high-current path. First inspect `vcgencmd get_throttled`; active undervoltage blocks the test. Investigate any historical fault before relying on the supply.
+Before testing any output, inspect `vcgencmd get_throttled`; active undervoltage blocks driver initialization. Investigate historical undervoltage. Verify that each relay board accepts 3.3 V GPIO signals, identify active-high/active-low polarity with loads disconnected, verify the fan and LED external supply ratings and relay contact ratings, and confirm relays remain inactive at boot. Keep fan, strip and servo loads on correctly rated separate supplies. Verify the local power disconnect.
 
-With the servo horn/linkage unloaded and a person physically supervising the Pi, measure safe endpoints; never assume 0°/180° are safe. Record pulse widths and per-window angles in the protected Pi configuration. Only then, from an interactive Pi terminal, the supervisor can run one explicit test:
+With a person physically supervising the Pi and fan/LED loads disconnected for polarity checks, use an interactive Pi terminal for each relay check:
+
+```bash
+python3 -m edge.cieq test-actuator fan --target on --confirm-physical
+python3 -m edge.cieq test-actuator fan --target off --confirm-physical
+python3 -m edge.cieq test-actuator light --target on --confirm-physical
+python3 -m edge.cieq test-actuator light --target off --confirm-physical
+```
+
+For servos, keep horns/linkages unloaded, check clearance, measure safe endpoints, and record pulse widths and angles in the protected Pi configuration. Never assume 0°/180° are safe. Test each window individually:
 
 ```bash
 export CIEQ_PHYSICAL_OUTPUTS=1
@@ -116,7 +125,7 @@ export CIEQ_SUPERVISED_CONFIRMATION=SUPERVISED_HARDWARE_READY
 python3 -m edge.cieq test-actuator window1 --target open --unloaded --confirm-physical
 ```
 
-The CLI asks for the exact confirmation text, checks power flags and requires both calibrated endpoint and external power flags. Repeat for the other window only after inspecting the first test. This procedure has not been run here. No automatic mode is enabled. No physical position can be confirmed without feedback.
+The CLI asks for exact confirmation text, checks power flags, and requires measured endpoints and external servo power. After each individual test passes, run both servos together with `python3 -m edge.cieq test-actuator both-windows --target open --unloaded --confirm-physical`. Test all four outputs together only after each path is commissioned: `python3 -m edge.cieq test-actuator all --unloaded --confirm-physical`. The combined sensor/output check is `python3 -m edge.cieq test-system --confirm-physical`; remain at the local disconnect throughout. None of these commands was run here. No automatic mode is enabled. GPIO relay state is not proof that a fan/strip load works, and a servo angle is not a confirmed window position.
 
 ## 7. Inspect and recover
 

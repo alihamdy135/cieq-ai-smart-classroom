@@ -10,7 +10,7 @@
     "device_id": { "type": "string", "minLength": 1, "maxLength": 64 },
     "room_id": { "type": "string", "minLength": 1, "maxLength": 64 },
     "event_id": { "type": "string", "format": "uuid" },
-    "event_type": { "enum": ["telemetry", "decision", "health", "command_ack"] },
+    "event_type": { "enum": ["telemetry", "decision", "health", "command_ack", "notification"] },
     "observed_at": { "type": "string", "format": "date-time" },
     "clock_synced": { "type": "boolean" },
     "source": { "enum": ["physical", "simulated", "replay"] },

@@ -28,7 +28,7 @@ test("event IDs cannot be replayed with a malformed action or extra envelope fie
   assert.equal(EventSchema.safeParse(extraField).success, false);
 });
 
-test("final room profile settings omit humidity and validate occupancy grace", () => {
+test("final room profile settings omit humidity and validate occupancy grace and override", () => {
   const settings = {
     temperature_c: 24,
     temperature_tolerance_c: 2,
@@ -37,13 +37,14 @@ test("final room profile settings omit humidity and validate occupancy grace", (
     gas_index_max: 65,
     noise_dbfs_max: -28,
     occupancy_grace_seconds: 300,
+    occupancy_override: "auto",
   };
   assert.equal(SettingsSchema.safeParse(settings).success, true);
   assert.equal(SettingsSchema.safeParse({ ...settings, humidity_pct: 50 }).success, false);
   assert.equal(SettingsSchema.safeParse({ ...settings, occupancy_grace_seconds: 10 }).success, false);
 });
 
-test("manual command preserves four actions but refuses unavailable fan and light outputs", () => {
+test("manual command preserves all four outputs in the frozen order", () => {
   const command = {
     command_id: "00000000-0000-4000-8000-000000000010",
     type: "manual_action",
@@ -51,8 +52,9 @@ test("manual command preserves four actions but refuses unavailable fan and ligh
     action: [0, 0, 1, 0],
   };
   assert.equal(CommandSchema.safeParse(command).success, true);
-  assert.equal(CommandSchema.safeParse({ ...command, action: [1, 0, 1, 0] }).success, false);
-  assert.equal(CommandSchema.safeParse({ ...command, action: [0, 1, 1, 0] }).success, false);
+  assert.equal(CommandSchema.safeParse({ ...command, action: [1, 0, 1, 0] }).success, true);
+  assert.equal(CommandSchema.safeParse({ ...command, action: [0, 1, 1, 0] }).success, true);
+  assert.equal(CommandSchema.safeParse({ ...command, action: [1, 1, 1, 1] }).success, true);
 });
 
 test("mobile noise endpoint contract carries only dBFS, timestamp, and source", () => {
@@ -64,4 +66,24 @@ test("mobile noise endpoint contract carries only dBFS, timestamp, and source", 
   };
   assert.equal(MobileNoiseSampleSchema.safeParse(sample).success, true);
   assert.equal(MobileNoiseSampleSchema.safeParse({ ...sample, raw_audio: "blocked" }).success, false);
+});
+
+test("notification events require a replay-safe ID and carry no audio", () => {
+  const id = "00000000-0000-4000-8000-000000000012";
+  const notification = {
+    ...structuredClone(eventFixture),
+    event_id: id,
+    event_type: "notification",
+    payload: {
+      notification_id: id,
+      code: "excessive_noise",
+      status: "active",
+      severity: "warning",
+      message: "Noise exceeded the configured dBFS threshold.",
+      source_event_id: "00000000-0000-4000-8000-000000000013",
+      details: { noise_left_dbfs: -20.5 },
+    },
+  };
+  assert.equal(EventSchema.safeParse(notification).success, true);
+  assert.equal(EventSchema.safeParse({ ...notification, payload: { ...notification.payload, raw_audio: "blocked" } }).success, false);
 });

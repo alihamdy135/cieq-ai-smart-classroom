@@ -6,6 +6,7 @@ commands only: without position feedback the driver cannot confirm window state.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from collections import deque
 from datetime import datetime, timezone
 import json
 import logging
@@ -57,6 +58,13 @@ class RaspberryPiSensors:
         self.gas_baseline_v = self.config.get("gas_baseline_v")
         self.gas_span_v = self.config.get("gas_span_v")
         self.gas_calibration_version = self.config.get("gas_calibration_version")
+        self.gas_min_voltage_v = float(self.config.get("mq135_min_voltage_v", 0.250))
+        self.gas_max_voltage_v = float(self.config.get("mq135_max_voltage_v", 0.600))
+        self.gas_direction_verified = self.config.get("mq135_direction_verified") is True
+        self.gas_median_count = int(self.config.get("mq135_median_samples", 10))
+        if not 0.0 <= self.gas_min_voltage_v < self.gas_max_voltage_v or self.gas_median_count != 10:
+            raise DriverUnavailable("MQ-135 calibration must use an increasing range and exactly 10 median samples")
+        self._gas_module_voltages: deque[float] = deque(maxlen=10)
         try:
             import board
             self.i2c = board.I2C()
@@ -163,15 +171,28 @@ class RaspberryPiSensors:
         gas_result, gas_error, gas_at = results["gas"]
         gas_raw, gas_v = gas_result if gas_result is not None else (None, None)
         gas_index = None
+        gas_module_v = None
         divider = self.config.get("mq135_divider_ratio")
         divider_verified = self.config.get("mq135_divider_verified") is True and isinstance(divider, (int, float)) and 0 < float(divider) <= 1
         input_max = float(self.config.get("ads1115_input_max_v", 3.3))
         if gas_v is not None and gas_v > input_max:
             gas_error = DriverUnavailable("ADS1115 A0 reading exceeds the configured safe input ceiling")
             gas_v = None
-        if gas_v is not None and divider_verified and self.gas_baseline_v is not None and self.gas_span_v not in (None, 0):
-            gas_index = max(0.0, min(100.0, (gas_v - float(self.gas_baseline_v)) / float(self.gas_span_v) * 100.0))
-        gas_quality = "ok" if gas_index is not None else "uncalibrated" if gas_v is not None else _quality(None, gas_error)
+        if gas_v is not None and divider_verified:
+            gas_module_v = float(gas_v) / float(divider)
+            if math.isfinite(gas_module_v) and 0.0 <= gas_module_v <= 5.5:
+                self._gas_module_voltages.append(gas_module_v)
+                if len(self._gas_module_voltages) == self.gas_median_count:
+                    ordered = sorted(self._gas_module_voltages)
+                    median_v = (ordered[4] + ordered[5]) / 2.0
+                    gas_index = max(0.0, min(100.0, (median_v - self.gas_min_voltage_v) / (self.gas_max_voltage_v - self.gas_min_voltage_v) * 100.0))
+            else:
+                gas_error = DriverUnavailable("MQ-135 module voltage is outside the configured safe measurement range")
+        gas_quality = (
+            "ok" if gas_index is not None and self.gas_direction_verified
+            else "uncalibrated" if gas_v is not None and gas_error is None
+            else _quality(None, gas_error)
+        )
         noise_result, noise_error, noise_at = results["noise"]
         noise_left, noise_right = noise_result if noise_result is not None else (None, None)
         motion_result, motion_error, motion_at = results["pir"]
@@ -208,7 +229,7 @@ class RaspberryPiSensors:
             "bmp280": {"sampled_at": temp_at, "age_ms": 0, "calibration_version": None, "source": "i2c:0x76"},
             "pressure": {"sampled_at": pressure_at, "age_ms": 0, "calibration_version": None, "source": "i2c:0x76"},
             "bh1750": {"sampled_at": light_at, "age_ms": 0, "calibration_version": None, "source": "i2c:0x23"},
-            "mq135_ads1115": {"sampled_at": gas_at, "age_ms": 0, "calibration_version": self.gas_calibration_version, "source": "i2c:0x48/A0"},
+            "mq135_ads1115": {"sampled_at": gas_at, "age_ms": 0, "calibration_version": self.config.get("mq135_calibration_version", self.gas_calibration_version), "source": "i2c:0x48/A0", "median_samples": len(self._gas_module_voltages), "direction_verified": self.gas_direction_verified},
             "microphone": {"sampled_at": noise_at, "age_ms": 0, "calibration_version": self.config.get("noise_calibration_version"), "source": self.capture_device if noise_left is not None else self.microphone_source},
             "pir": {"sampled_at": motion_at, "age_ms": 0, "calibration_version": None, "source": f"gpio:{self.config.get('pir_gpio_bcm', 17)}"},
         }
@@ -220,6 +241,7 @@ class RaspberryPiSensors:
             "gas_index": round(float(gas_index), 3) if gas_index is not None else None,
             "gas_adc_raw": int(gas_raw) if gas_raw is not None else None,
             "gas_adc_voltage_v": round(float(gas_v), 4) if gas_v is not None else None,
+            "gas_module_voltage_v": round(float(gas_module_v), 4) if gas_module_v is not None else None,
             "noise_left_dbfs": round(float(noise_left), 2) if noise_left is not None else None,
             "noise_right_dbfs": round(float(noise_right), 2) if noise_right is not None else None,
             "motion_recent": motion_recent,
@@ -243,82 +265,137 @@ class RaspberryPiSensors:
 
 
 class RaspberryPiOutputs:
-    """Two open-loop servo outputs. Actual window position is never asserted."""
+    """Fail-safe GPIO relay and open-loop servo outputs.
 
-    SERVO_PINS = {1: 13, 2: 26}
+    Relays are set to their configured inactive level before a load can be
+    commanded. The driver reports GPIO command state only; it cannot confirm
+    fan rotation, strip illumination, or physical window position.
+    """
+
+    RELAY_PINS = {0: 27, 1: 22}
+    SERVO_PINS = {2: 13, 3: 26}
+    ACTION_NAMES = ("fan", "light", "window1", "window2")
 
     @staticmethod
-    def _require_clear_power() -> None:
+    def _require_clear_power() -> dict[str, Any]:
         try:
             result = subprocess.run(
                 ["vcgencmd", "get_throttled"], check=True, capture_output=True,
                 text=True, timeout=3,
             )
         except (OSError, subprocess.SubprocessError) as exc:
-            raise DriverUnavailable(f"cannot verify Pi power health before servo output: {exc}") from exc
+            raise DriverUnavailable(f"cannot verify Pi power health before output initialization: {exc}") from exc
         match = re.search(r"0x([0-9a-fA-F]+)", result.stdout)
         if not match:
             raise DriverUnavailable("vcgencmd returned an unrecognized power status")
         flags = int(match.group(1), 16)
         if flags & 0xF:
-            raise DriverUnavailable(f"active undervoltage/throttling blocks servo output (get_throttled=0x{flags:x})")
+            raise DriverUnavailable(f"active undervoltage/throttling blocks output initialization (get_throttled=0x{flags:x})")
+        return {"get_throttled": f"0x{flags:x}", "active_fault": False, "historical_fault": bool(flags & 0xF0000)}
+
+    @classmethod
+    def availability_from_config(cls, config: dict[str, Any]) -> list[bool]:
+        relay_common = config.get("relay_interface_3v3_compatible") is True
+        def relay_ready(name: str, pin: int) -> bool:
+            try:
+                return bool(
+                    relay_common
+                    and config.get(f"{name}_relay_polarity_verified") is True
+                    and isinstance(config.get(f"{name}_relay_active_high"), bool)
+                    and config.get(f"external_{name}_supply_verified") is True
+                    and int(config.get(f"{name}_relay_gpio_bcm", pin)) == pin
+                )
+            except (TypeError, ValueError):
+                return False
+        fan = relay_ready("fan", 27)
+        light = relay_ready("light", 22)
+        servo_common = config.get("external_servo_power_verified") is True and config.get("servo_endpoints_measured") is True
+        servos = []
+        for window, pin in ((1, 13), (2, 26)):
+            try:
+                closed = float(config[f"window{window}_closed_angle_deg"])
+                opened = float(config[f"window{window}_open_angle_deg"])
+                pulse_min = float(config["servo_min_pulse_us"])
+                pulse_max = float(config["servo_max_pulse_us"])
+                pin_matches = int(config.get(f"servo{window}_gpio_bcm", pin)) == pin
+                valid = servo_common and pin_matches and 0 <= closed <= 180 and 0 <= opened <= 180 and closed != opened and 500 <= pulse_min < pulse_max <= 3000
+            except (KeyError, TypeError, ValueError):
+                valid = False
+            servos.append(bool(valid))
+        return [bool(fan), bool(light), *servos]
 
     def __init__(self, hardware_config: dict[str, Any], *, physical_enable: bool, supervised_confirmation: str):
         if not physical_enable or os.environ.get("CIEQ_PHYSICAL_OUTPUTS") != "1":
             raise DriverUnavailable("physical outputs require CIEQ_PHYSICAL_OUTPUTS=1")
         if supervised_confirmation != "SUPERVISED_HARDWARE_READY":
             raise DriverUnavailable("supervised commissioning confirmation was not supplied")
-        if hardware_config.get("external_servo_power_verified") is not True:
-            raise DriverUnavailable("separate servo power and common ground must be verified")
-        if hardware_config.get("servo_endpoints_measured") is not True:
-            raise DriverUnavailable("both servo angle endpoints must be measured and clamped")
-        try:
-            servo1_pin = int(hardware_config.get("servo1_gpio_bcm", 13))
-            servo2_pin = int(hardware_config.get("servo2_gpio_bcm", 26))
-        except (TypeError, ValueError) as exc:
-            raise DriverUnavailable("servo pins must be integer BCM numbers") from exc
-        if servo1_pin != 13 or servo2_pin != 26:
-            raise DriverUnavailable("servo pin map must remain window 1=BCM 13 and window 2=BCM 26")
-        self._require_clear_power()
         self.config = hardware_config
-        self.servos: dict[int, Any] = {}
-        self._last_commanded_angles: dict[int, float | None] = {1: None, 2: None}
-        try:
-            from gpiozero import AngularServo
+        for name, pin in (("fan relay", 27), ("light relay", 22), ("servo 1", 13), ("servo 2", 26)):
+            key = {"fan relay": "fan_relay_gpio_bcm", "light relay": "light_relay_gpio_bcm", "servo 1": "servo1_gpio_bcm", "servo 2": "servo2_gpio_bcm"}[name]
             try:
+                configured = int(hardware_config.get(key, pin))
+            except (TypeError, ValueError) as exc:
+                raise DriverUnavailable(f"{name} pin must be a BCM integer") from exc
+            if configured != pin:
+                raise DriverUnavailable(f"{name} must use BCM GPIO {pin}")
+        self.power_status = self._require_clear_power()
+        self.availability = self.availability_from_config(hardware_config)
+        self.relays: dict[int, Any] = {}
+        self.servos: dict[int, Any] = {}
+        self._relay_state: dict[int, int | None] = {0: None, 1: None}
+        self._servo_target: dict[int, int | None] = {2: None, 3: None}
+        self._last_change: dict[int, float] = {}
+        self._closed = False
+        try:
+            from gpiozero import OutputDevice
+            for index, pin in self.RELAY_PINS.items():
+                if not self.availability[index]:
+                    continue
+                field = "fan" if index == 0 else "light"
+                active_high = bool(hardware_config[f"{field}_relay_active_high"])
+                device = OutputDevice(pin, active_high=active_high, initial_value=False)
+                device.off()
+                self.relays[index] = device
+                self._relay_state[index] = 0
+            if any(self.availability[2:]):
+                from gpiozero import AngularServo
                 min_pulse = float(hardware_config["servo_min_pulse_us"]) / 1_000_000.0
                 max_pulse = float(hardware_config["servo_max_pulse_us"]) / 1_000_000.0
-            except (TypeError, ValueError) as exc:
-                raise DriverUnavailable("measured servo pulse widths are required") from exc
-            if not 0.0005 <= min_pulse < max_pulse <= 0.0030:
-                raise DriverUnavailable("servo pulse limits must be measured and within 500–3000 μs")
-            for window, pin in self.SERVO_PINS.items():
-                try:
-                    closed = float(hardware_config[f"window{window}_closed_angle_deg"])
-                    opened = float(hardware_config[f"window{window}_open_angle_deg"])
-                except (TypeError, ValueError) as exc:
-                    raise DriverUnavailable(f"window {window} measured endpoint angles are required") from exc
-                if not 0.0 <= closed <= 180.0 or not 0.0 <= opened <= 180.0 or closed == opened:
-                    raise DriverUnavailable(f"window {window} endpoints must be distinct angles from 0 to 180")
-                self.servos[window] = AngularServo(
-                    pin, min_angle=0, max_angle=180,
-                    min_pulse_width=min_pulse, max_pulse_width=max_pulse,
-                    initial_angle=None,
-                )
+                for window, pin in ((1, 13), (2, 26)):
+                    index = window + 1
+                    if not self.availability[index]:
+                        continue
+                    self.servos[index] = AngularServo(
+                        pin, min_angle=0, max_angle=180,
+                        min_pulse_width=min_pulse, max_pulse_width=max_pulse,
+                        initial_angle=None,
+                    )
         except Exception:
             self.close()
             raise
+        if not any(self.availability):
+            self.close()
+            raise DriverUnavailable("no output is ready; verify relay interface/polarity/supplies or servo endpoints/power")
 
-    def command_window(self, window: int, target: str, *, settle_seconds: float = 0.8) -> dict[str, Any]:
-        if window not in self.servos or target not in {"open", "closed"}:
+    def command_window(self, window: int, target: str, *, settle_seconds: float = 0.8, force: bool = False) -> dict[str, Any]:
+        index = window + 1
+        if window not in (1, 2) or target not in {"open", "closed"}:
             raise ValueError("window must be 1 or 2 and target must be open or closed")
-        key = f"window{window}_{target}_angle_deg"
-        angle = float(self.config[key])
-        servo = self.servos[window]
-        servo.angle = angle
+        if index not in self.servos:
+            raise DriverUnavailable(f"window {window} output is unavailable or uncommissioned")
+        target_bit = int(target == "open")
+        dwell = float(self.config.get("servo_min_dwell_seconds", 120))
+        elapsed = time.monotonic() - self._last_change.get(index, float("-inf"))
+        if not force and self._servo_target[index] is not None and target_bit != self._servo_target[index] and elapsed < dwell:
+            raise DriverUnavailable(f"window {window} dwell gate has {dwell - elapsed:.1f}s remaining")
+        angle_key = f"window{window}_{target}_angle_deg"
+        angle = float(self.config[angle_key])
+        self.servos[index].angle = angle
         time.sleep(min(max(settle_seconds, 0.1), 2.0))
-        servo.angle = None
-        self._last_commanded_angles[window] = angle
+        self.servos[index].angle = None
+        if self._servo_target[index] != target_bit:
+            self._last_change[index] = time.monotonic()
+        self._servo_target[index] = target_bit
         return {
             "status": "commanded",
             "window": window,
@@ -328,10 +405,142 @@ class RaspberryPiOutputs:
             "actual_window_state": "unknown",
         }
 
+    def command_relay(self, relay: str, target: str) -> dict[str, Any]:
+        if relay not in {"fan", "light"} or target not in {"on", "off"}:
+            raise ValueError("relay must be fan or light and target must be on or off")
+        index = 0 if relay == "fan" else 1
+        if not self.availability[index] or index not in self.relays:
+            raise DriverUnavailable(f"{relay} relay is unavailable or uncommissioned")
+        self.power_status = self._require_clear_power()
+        requested = int(target == "on")
+        previous = self._relay_state[index]
+        if previous != requested:
+            dwell = float(self.config.get("relay_min_dwell_seconds", {}).get(relay, 0))
+            elapsed = time.monotonic() - self._last_change.get(index, float("-inf"))
+            if previous is not None and elapsed < dwell:
+                raise DriverUnavailable(f"{relay} relay dwell gate has {dwell - elapsed:.1f}s remaining")
+            device = self.relays[index]
+            device.on() if requested else device.off()
+            self._relay_state[index] = requested
+            self._last_change[index] = time.monotonic()
+        return {
+            "status": "commanded", "actuator": relay, "requested": requested,
+            "relay_gpio_state": self._relay_state[index],
+            "load_feedback": "unavailable",
+        }
+
+    def command_windows(self, target: str, *, settle_seconds: float = 0.8, force: bool = False) -> dict[str, Any]:
+        if target not in {"open", "closed"}:
+            raise ValueError("window target must be open or closed")
+        requested = int(target == "open")
+        self.power_status = self._require_clear_power()
+        now = time.monotonic()
+        for index, window in ((2, 1), (3, 2)):
+            if not self.availability[index] or index not in self.servos:
+                raise DriverUnavailable(f"both windows are required; window {window} is unavailable")
+            previous = self._servo_target[index]
+            dwell = float(self.config.get("servo_min_dwell_seconds", 120))
+            elapsed = now - self._last_change.get(index, float("-inf"))
+            if previous is not None and previous != requested and elapsed < dwell and not (force and requested == 0):
+                raise DriverUnavailable(f"window {window} dwell gate has {dwell - elapsed:.1f}s remaining")
+        angles = [float(self.config[f"window{window}_{target}_angle_deg"]) for window in (1, 2)]
+        try:
+            for index, angle in ((2, angles[0]), (3, angles[1])):
+                if self._servo_target[index] != requested:
+                    self.servos[index].angle = angle
+            time.sleep(min(max(settle_seconds, 0.1), 2.0))
+        finally:
+            for index in (2, 3):
+                self.servos[index].angle = None
+        for index in (2, 3):
+            if self._servo_target[index] != requested:
+                self._last_change[index] = time.monotonic()
+            self._servo_target[index] = requested
+        return {
+            "status": "commanded", "requested": requested,
+            "servo_commanded_angles_deg": angles,
+            "actual_window_states": ["unknown", "unknown"],
+        }
+
+    def command_action(self, action: list[int] | tuple[int, ...], *, settle_seconds: float = 0.8, force_safe_off: bool = False) -> dict[str, Any]:
+        from ..contracts import validate_action
+        requested = validate_action(action)
+        try:
+            self.power_status = self._require_clear_power()
+        except DriverUnavailable:
+            self.close()
+            raise
+        blocked: list[dict[str, Any]] = []
+        angles: list[float | None] = [None, None]
+        now = time.monotonic()
+        # Validate the complete vector before changing any output. A command
+        # with one unavailable channel must not partially energize other loads.
+        for index, target in enumerate(requested):
+            if not self.availability[index]:
+                blocked.append({"actuator": self.ACTION_NAMES[index], "requested": target, "reason": "hardware_not_commissioned_or_unavailable"})
+                continue
+            if index < 2:
+                state = self._relay_state[index]
+                if state != target:
+                    field = "fan" if index == 0 else "light"
+                    dwell = float(self.config.get("relay_min_dwell_seconds", {}).get(field, 0))
+                    elapsed = now - self._last_change.get(index, float("-inf"))
+                    if state is not None and elapsed < dwell and not (force_safe_off and target == 0):
+                        blocked.append({"actuator": self.ACTION_NAMES[index], "requested": target, "reason": "minimum_dwell", "remaining_seconds": round(dwell - elapsed, 2)})
+            else:
+                previous = self._servo_target[index]
+                if previous != target:
+                    dwell = float(self.config.get("servo_min_dwell_seconds", 120))
+                    elapsed = now - self._last_change.get(index, float("-inf"))
+                    if previous is not None and elapsed < dwell and not (force_safe_off and target == 0):
+                        blocked.append({"actuator": self.ACTION_NAMES[index], "requested": target, "reason": "minimum_dwell", "remaining_seconds": round(dwell - elapsed, 2)})
+        if blocked:
+            return {
+                "status": "rejected", "requested_action": list(requested),
+                "actual_action": [self._relay_state[0], self._relay_state[1], None, None],
+                "actual_window_states": ["unknown", "unknown"],
+                "servo_commanded_angles_deg": angles, "availability": list(self.availability),
+                "blocked_actions": blocked, "relay_feedback": "gpio_command_only_load_feedback_unavailable",
+            }
+        for index, target in enumerate(requested):
+            if index < 2:
+                device = self.relays[index]
+                if self._relay_state[index] != target:
+                    device.on() if target else device.off()
+                    self._relay_state[index] = target
+                    self._last_change[index] = time.monotonic()
+            elif self._servo_target[index] != target:
+                window = index - 1
+                result = self.command_window(window, "open" if target else "closed", settle_seconds=settle_seconds, force=force_safe_off and target == 0)
+                angles[window - 1] = float(result["commanded_angle_deg"])
+        actual = [self._relay_state[0], self._relay_state[1], None, None]
+        return {
+            "status": "applied" if not blocked else "partial" if any(value is not None for value in actual) else "rejected",
+            "requested_action": list(requested),
+            "actual_action": actual,
+            "actual_window_states": ["unknown", "unknown"],
+            "servo_commanded_angles_deg": angles,
+            "availability": list(self.availability),
+            "blocked_actions": blocked,
+            "relay_feedback": "gpio_command_only_load_feedback_unavailable",
+        }
+
     def last_commanded_angles(self) -> dict[str, float | None]:
-        return {str(window): angle for window, angle in self._last_commanded_angles.items()}
+        return {
+            "1": float(self.config[f"window1_{'open' if self._servo_target[2] else 'closed'}_angle_deg"]) if self._servo_target[2] is not None else None,
+            "2": float(self.config[f"window2_{'open' if self._servo_target[3] else 'closed'}_angle_deg"]) if self._servo_target[3] is not None else None,
+        }
 
     def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        for device in getattr(self, "relays", {}).values():
+            try:
+                device.off()
+                device.close()
+            except Exception:
+                pass
         for servo in getattr(self, "servos", {}).values():
             try:
                 servo.detach()

@@ -9,6 +9,7 @@ const defaultSettings = {
   temperature_c: 24, temperature_tolerance_c: 2,
   light_lux: 400, light_tolerance_lux: 100,
   gas_index_max: 65, noise_dbfs_max: -28, occupancy_grace_seconds: 300,
+  occupancy_override: "auto",
 };
 
 export async function GET(request: Request) {

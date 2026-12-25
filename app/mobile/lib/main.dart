@@ -144,6 +144,7 @@ class _DashboardShellState extends State<DashboardShell>
   Map<String, dynamic> _device = {};
   Map<String, dynamic> _settings = {};
   Map<String, dynamic> _model = {};
+  List<Map<String, dynamic>> _notificationEvents = [];
   List<Map<String, dynamic>> _adminModels = [];
   bool _online = false;
   bool _busyCommand = false;
@@ -262,6 +263,10 @@ class _DashboardShellState extends State<DashboardShell>
       try {
         final value = await _api.deviceStatus();
         if (mounted) setState(() => _device = value);
+      } catch (_) {}
+      try {
+        final value = await _api.notifications();
+        if (mounted) setState(() => _notificationEvents = value);
       } catch (_) {}
       try {
         final value = await _api.settings();
@@ -572,6 +577,7 @@ class _DashboardShellState extends State<DashboardShell>
               ? (_settings['settings'] as Map).cast<String, dynamic>()
               : const {},
           deviceStatus: _device,
+          notificationEvents: _notificationEvents,
           onMobileNoiseSample: _mock ? null : _api.sendMobileNoise,
         );
     }

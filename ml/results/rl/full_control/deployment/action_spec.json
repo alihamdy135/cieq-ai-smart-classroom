@@ -1,0 +1,261 @@
+{
+  "schema_version": "1.1.0",
+  "action_order": [
+    "fan",
+    "light",
+    "window1",
+    "window2"
+  ],
+  "meaning": {
+    "fan": "relay IN1",
+    "light": "LED Strip relay IN2",
+    "window1": "servo 1 open/close request",
+    "window2": "servo 2 open/close request"
+  },
+  "dqn": "16 joint Q outputs; index = fan + 2*light + 4*window1 + 8*window2; first argmax index wins ties",
+  "a2c_ppo": "eight logits in four [off,on] pairs; on iff on_logit > off_logit; ties resolve off",
+  "joint_actions": [
+    {
+      "index": 0,
+      "bits_in_action_order": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "action": {
+        "fan": 0,
+        "light": 0,
+        "window1": 0,
+        "window2": 0
+      }
+    },
+    {
+      "index": 1,
+      "bits_in_action_order": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "action": {
+        "fan": 1,
+        "light": 0,
+        "window1": 0,
+        "window2": 0
+      }
+    },
+    {
+      "index": 2,
+      "bits_in_action_order": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "action": {
+        "fan": 0,
+        "light": 1,
+        "window1": 0,
+        "window2": 0
+      }
+    },
+    {
+      "index": 3,
+      "bits_in_action_order": [
+        1,
+        1,
+        0,
+        0
+      ],
+      "action": {
+        "fan": 1,
+        "light": 1,
+        "window1": 0,
+        "window2": 0
+      }
+    },
+    {
+      "index": 4,
+      "bits_in_action_order": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "action": {
+        "fan": 0,
+        "light": 0,
+        "window1": 1,
+        "window2": 0
+      }
+    },
+    {
+      "index": 5,
+      "bits_in_action_order": [
+        1,
+        0,
+        1,
+        0
+      ],
+      "action": {
+        "fan": 1,
+        "light": 0,
+        "window1": 1,
+        "window2": 0
+      }
+    },
+    {
+      "index": 6,
+      "bits_in_action_order": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "action": {
+        "fan": 0,
+        "light": 1,
+        "window1": 1,
+        "window2": 0
+      }
+    },
+    {
+      "index": 7,
+      "bits_in_action_order": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "action": {
+        "fan": 1,
+        "light": 1,
+        "window1": 1,
+        "window2": 0
+      }
+    },
+    {
+      "index": 8,
+      "bits_in_action_order": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "action": {
+        "fan": 0,
+        "light": 0,
+        "window1": 0,
+        "window2": 1
+      }
+    },
+    {
+      "index": 9,
+      "bits_in_action_order": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "action": {
+        "fan": 1,
+        "light": 0,
+        "window1": 0,
+        "window2": 1
+      }
+    },
+    {
+      "index": 10,
+      "bits_in_action_order": [
+        0,
+        1,
+        0,
+        1
+      ],
+      "action": {
+        "fan": 0,
+        "light": 1,
+        "window1": 0,
+        "window2": 1
+      }
+    },
+    {
+      "index": 11,
+      "bits_in_action_order": [
+        1,
+        1,
+        0,
+        1
+      ],
+      "action": {
+        "fan": 1,
+        "light": 1,
+        "window1": 0,
+        "window2": 1
+      }
+    },
+    {
+      "index": 12,
+      "bits_in_action_order": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "action": {
+        "fan": 0,
+        "light": 0,
+        "window1": 1,
+        "window2": 1
+      }
+    },
+    {
+      "index": 13,
+      "bits_in_action_order": [
+        1,
+        0,
+        1,
+        1
+      ],
+      "action": {
+        "fan": 1,
+        "light": 0,
+        "window1": 1,
+        "window2": 1
+      }
+    },
+    {
+      "index": 14,
+      "bits_in_action_order": [
+        0,
+        1,
+        1,
+        1
+      ],
+      "action": {
+        "fan": 0,
+        "light": 1,
+        "window1": 1,
+        "window2": 1
+      }
+    },
+    {
+      "index": 15,
+      "bits_in_action_order": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "action": {
+        "fan": 1,
+        "light": 1,
+        "window1": 1,
+        "window2": 1
+      }
+    }
+  ],
+  "availability": "dynamic per-actuator hardware readiness/fault input and safety mask",
+  "physical_position": "servo outputs are open/close requests; position remains unknown without limit switches"
+}

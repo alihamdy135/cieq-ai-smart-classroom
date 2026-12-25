@@ -13,6 +13,7 @@
     "gas_index": { "$ref": "#/$defs/measurement" },
     "gas_adc_raw": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
     "gas_adc_voltage_v": { "$ref": "#/$defs/measurement" },
+    "gas_module_voltage_v": { "$ref": "#/$defs/measurement", "description": "Voltage before the verified divider; null until the divider ratio is commissioned." },
     "noise_left_dbfs": { "$ref": "#/$defs/measurement" },
     "noise_right_dbfs": { "$ref": "#/$defs/measurement" },
     "motion_recent": { "type": ["boolean", "null"] },

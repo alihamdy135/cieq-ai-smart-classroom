@@ -13,6 +13,7 @@ class DashboardScreen extends StatelessWidget {
     required this.isDemo,
     this.settings = const {},
     this.deviceStatus = const {},
+    this.notificationEvents = const [],
     this.onMobileNoiseSample,
   });
   final TelemetryReading current;
@@ -21,6 +22,7 @@ class DashboardScreen extends StatelessWidget {
   final bool isDemo;
   final Map<String, dynamic> settings;
   final Map<String, dynamic> deviceStatus;
+  final List<Map<String, dynamic>> notificationEvents;
   final MobileNoiseSender? onMobileNoiseSample;
 
   @override
@@ -61,6 +63,15 @@ class DashboardScreen extends StatelessWidget {
         Icons.air_outlined,
         const Color(0xFFD18DFF),
         (r) => r.gasIndex,
+        'gas_index',
+      ),
+      _SensorValue(
+        'MQ-135 / ADS voltage',
+        current.gasAdcVoltageV,
+        'V at ADS input',
+        Icons.bolt_outlined,
+        amber,
+        (r) => r.gasAdcVoltageV,
         'gas_index',
       ),
       _SensorValue(
@@ -166,10 +177,10 @@ class DashboardScreen extends StatelessWidget {
         const SizedBox(height: 14),
         _Panel(
           title: 'Notifications',
-          subtitle: alerts.isEmpty
+          subtitle: alerts.isEmpty && notificationEvents.isEmpty
               ? 'No current alerts'
-              : '${alerts.length} current alert${alerts.length == 1 ? '' : 's'}',
-          child: alerts.isEmpty
+              : '${alerts.length} current · ${notificationEvents.length} recent synced event${notificationEvents.length == 1 ? '' : 's'}',
+          child: alerts.isEmpty && notificationEvents.isEmpty
               ? const Text(
                   'No threshold or device faults are currently reported.',
                   style: TextStyle(color: Colors.white54, fontSize: 11),
@@ -181,6 +192,14 @@ class DashboardScreen extends StatelessWidget {
                       _Notice(
                         text: alert,
                         icon: Icons.notifications_active_outlined,
+                      ),
+                    for (final event in notificationEvents.take(6))
+                      _Notice(
+                        text:
+                            '${event['status'] == 'resolved' ? 'Resolved: ' : ''}${event['message'] ?? event['code'] ?? 'Device notification'}',
+                        icon: event['status'] == 'resolved'
+                            ? Icons.notifications_none_outlined
+                            : Icons.notifications_active_outlined,
                       ),
                   ],
                 ),
@@ -225,7 +244,7 @@ class DashboardScreen extends StatelessWidget {
         _Panel(
           title: 'Room and output state',
           subtitle:
-              'Requested servo command and reported physical state are shown separately',
+              'Relay GPIO commands do not confirm load operation. Servo requests do not confirm window position.',
           child: Wrap(
             spacing: 22,
             runSpacing: 12,
@@ -237,6 +256,16 @@ class DashboardScreen extends StatelessWidget {
                 current.occupancyState == 'occupied_recent_motion',
               ),
               _StateItem('Raspberry Pi', online ? 'Online' : 'Offline', online),
+              _StateItem(
+                'Fan relay GPIO',
+                _binary(current.actualAction, 0, 'On', 'Off'),
+                current.fanOn == true,
+              ),
+              _StateItem(
+                'LED strip relay GPIO',
+                _binary(current.actualAction, 1, 'On', 'Off'),
+                current.lightOn == true,
+              ),
               _StateItem(
                 'Window 1 request',
                 _requested(current.requestedAction, 2),
@@ -264,10 +293,44 @@ class DashboardScreen extends StatelessWidget {
               if (deviceStatus['last_command_status'] == 'rejected' ||
                   deviceStatus['last_command_status'] == 'fault')
                 _StateItem(
-                  'Last servo request',
+                  'Last actuator request',
                   deviceStatus['last_command_status'].toString(),
                   false,
                 ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _Panel(
+          title: 'RL and safety trace',
+          subtitle:
+              'Action order: [fan, light, window1, window2] · model proposal and guarded request are separate.',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _TraceLine(
+                'Raw policy action',
+                _actionText(current.policyProposal),
+              ),
+              _TraceLine(
+                'Safety-filtered action',
+                _actionText(current.requestedAction),
+              ),
+              _TraceLine(
+                'Acknowledged output state',
+                _actionText(current.actualAction),
+              ),
+              _TraceLine('Mode', current.mode),
+              _TraceLine(
+                'Model version',
+                current.modelVersion ?? 'Unavailable',
+              ),
+              _TraceLine(
+                'Inference latency',
+                current.inferenceLatencyMs == null
+                    ? 'Unavailable'
+                    : '${current.inferenceLatencyMs!.toStringAsFixed(3)} ms',
+              ),
             ],
           ),
         ),
@@ -514,6 +577,31 @@ class _Panel extends StatelessWidget {
   );
 }
 
+class _TraceLine extends StatelessWidget {
+  const _TraceLine(this.label, this.value);
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 170,
+          child: Text(
+            label,
+            style: const TextStyle(color: Colors.white54, fontSize: 11),
+          ),
+        ),
+        Expanded(
+          child: SelectableText(value, style: const TextStyle(fontSize: 11)),
+        ),
+      ],
+    ),
+  );
+}
+
 class _Badge extends StatelessWidget {
   const _Badge({required this.label, required this.good});
   final String label;
@@ -577,6 +665,16 @@ String _requested(List<int?> action, int index) =>
     : action[index] == 1
     ? 'Open requested'
     : 'Close requested';
+
+String _binary(List<int?> action, int index, String on, String off) =>
+    index >= action.length || action[index] == null
+    ? 'Unknown'
+    : action[index] == 1
+    ? on
+    : off;
+
+String _actionText(List<int?> action) =>
+    '[${action.map((value) => value?.toString() ?? '?').join(', ')}]';
 
 String _occupancy(String value) => switch (value) {
   'occupied_recent_motion' => 'Occupied (recent motion)',
@@ -663,7 +761,7 @@ List<String> _alerts(
       device['last_command_status'] == 'fault') {
     final note = device['last_command_note']?.toString();
     alerts.add(
-      'Servo request was ${device['last_command_status']}${note == null ? '' : ': $note'}.',
+      'Actuator request was ${device['last_command_status']}${note == null ? '' : ': $note'}.',
     );
   }
   return alerts;

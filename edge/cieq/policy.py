@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import hashlib
+import gzip
 import json
 import math
 from pathlib import Path
+import time
 from typing import Any, Protocol
 
-from .contracts import ACTION_ORDER, FEATURES, ContractError, validate_action, validate_manifest
+from .contracts import ACTION_ORDER, FEATURES, ContractError, decode_dqn_action, validate_action, validate_manifest
 
 
 class Predictor(Protocol):
@@ -83,6 +85,88 @@ class NumpyMlpPolicy:
         return [int(row[1] > row[0]) for row in logits]
 
 
+class RLCandidatePolicy:
+    """Loads Agent A's JSON checkpoint for shadow inference only.
+
+    The supplied release is explicitly non-deployable because its simulator
+    safety gate failed. This class preserves the v1 input and four-action
+    decoder and never grants physical-control approval.
+    """
+
+    def __init__(self, model: dict[str, Any], numpy_module: Any):
+        self.model = model
+        self.np = numpy_module
+        self.manifest = model
+        self.model_version = str(model["model_version"])
+        self.last_logits: list[float] = []
+        self.last_latency_ms: float | None = None
+        self.layers: list[tuple[Any, Any, str]] = []
+        previous = len(FEATURES)
+        expected = 16 if model.get("algorithm") == "dqn" else 8
+        for index, layer in enumerate(model.get("layers", [])):
+            weight = numpy_module.asarray(layer["weight"], dtype=numpy_module.float64)
+            bias = numpy_module.asarray(layer["bias"], dtype=numpy_module.float64)
+            if weight.ndim != 2 or weight.shape[1] != previous or bias.shape != (weight.shape[0],):
+                raise ContractError("RL checkpoint layer dimensions do not match the frozen feature vector")
+            activation = layer.get("activation")
+            if index < len(model["layers"]) - 1 and activation not in {"tanh", "relu", "linear"}:
+                raise ContractError("RL checkpoint has an unsupported hidden activation")
+            self.layers.append((weight, bias, activation))
+            previous = weight.shape[0]
+        if not self.layers or previous != expected:
+            raise ContractError("RL checkpoint output size does not match its declared four-action decoder")
+        if model.get("algorithm") not in {"ppo", "a2c", "dqn"}:
+            raise ContractError("unsupported Agent A policy algorithm")
+
+    @classmethod
+    def load_shadow(cls, model_path: str | Path, manifest_path: str | Path) -> "RLCandidatePolicy":
+        path = Path(model_path).resolve()
+        manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+        model = json.loads(path.read_text(encoding="utf-8"))
+        if manifest.get("artifact_file") != path.name:
+            raise ContractError("RL manifest artifact name mismatch")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != str(manifest.get("artifact_sha256", "")).lower():
+            raise ContractError("RL candidate checksum mismatch")
+        if model.get("schema_version") != "1.0" or model.get("deployable") is not False:
+            raise ContractError("this loader only accepts the supplied explicitly non-deployable RL candidate")
+        if model.get("observation_order") != list(FEATURES) or model.get("action_order") != list(ACTION_ORDER):
+            raise ContractError("RL candidate feature/action order does not match the frozen contract")
+        if model.get("model_version") != manifest.get("model_version"):
+            raise ContractError("RL model version and manifest disagree")
+        try:
+            import numpy as np
+        except ImportError as exc:
+            raise ContractError("NumPy is required for the RL shadow candidate") from exc
+        return cls(model, np)
+
+    def predict(self, observation: list[float], missing_mask: list[int] | None = None) -> list[int]:
+        x = self.np.asarray(observation, dtype=self.np.float64)
+        if x.shape != (len(FEATURES),) or not self.np.isfinite(x).all():
+            raise ContractError("RL input must contain exactly 41 finite normalized values")
+        if missing_mask is not None:
+            mask = self.np.asarray(missing_mask, dtype=self.np.bool_)
+            if mask.shape != x.shape:
+                raise ContractError("RL missing mask must contain 41 flags")
+            x = self.np.where(mask, 0.0, x)
+        started = time.perf_counter()
+        for index, (weight, bias, activation) in enumerate(self.layers):
+            x = weight @ x + bias
+            if index == len(self.layers) - 1:
+                continue
+            if activation == "tanh":
+                x = self.np.tanh(x)
+            elif activation == "relu":
+                x = self.np.maximum(x, 0.0)
+        self.last_latency_ms = (time.perf_counter() - started) * 1000.0
+        self.last_logits = [float(value) for value in x.tolist()]
+        if self.model.get("algorithm") == "dqn":
+            action_index = int(self.np.argmax(x))
+            return decode_dqn_action(action_index)
+        logits = x.reshape((4, 2))
+        return [int(row[1] > row[0]) for row in logits]
+
+
 class PolicyAdapter:
     def __init__(self, manifest: dict[str, Any], predictor: Predictor):
         self.manifest = validate_manifest(manifest)
@@ -120,6 +204,12 @@ class PolicyAdapter:
         path = Path(manifest_path)
         manifest = json.loads(path.read_text(encoding="utf-8"))
         validate_manifest(manifest, allow_mock=not physical_mode)
+        if physical_mode and (
+            manifest.get("physical_control_approved") is not True
+            or manifest.get("safety_gate_passed") is not True
+            or manifest.get("automatic_outputs_enabled") is not True
+        ):
+            raise ContractError("physical policy loading requires explicit commissioning approval and a passed safety gate")
         if manifest.get("deployable") is not True:
             if physical_mode:
                 raise ContractError("the mock policy cannot be installed for physical control")
@@ -180,7 +270,12 @@ def verify_golden_vectors(
 ) -> list[str]:
     from .feature_vector import build_policy_vector
 
-    vectors = json.loads(Path(vectors_path).read_text(encoding="utf-8"))
+    vector_path = Path(vectors_path)
+    if vector_path.suffix == ".gz":
+        with gzip.open(vector_path, "rt", encoding="utf-8") as stream:
+            vectors = json.load(stream)
+    else:
+        vectors = json.loads(vector_path.read_text(encoding="utf-8"))
     if vectors.get("action_order") != list(ACTION_ORDER):
         raise ContractError("golden vector action order mismatch")
     adapter = adapter or PolicyAdapter(manifest, MockPolicy())

@@ -98,6 +98,21 @@ class ApiClient {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<List<Map<String, dynamic>>> notifications({int limit = 20}) async {
+    final response = await _client
+        .get(
+          _uri('/v1/rooms/$roomId/notifications', {'limit': '$limit'}),
+          headers: await _headers(),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) throw _apiError(response);
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    final items = body['items'];
+    return items is List
+        ? items.whereType<Map<String, dynamic>>().toList()
+        : const [];
+  }
+
   Future<Map<String, dynamic>> modelInfo() async {
     final response = await _client
         .get(_uri('/v1/rooms/$roomId/model'), headers: await _headers())

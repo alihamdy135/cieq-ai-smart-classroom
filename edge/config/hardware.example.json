@@ -7,9 +7,11 @@
   "mq135_divider_ratio": null,
   "mq135_divider_verified": false,
   "ads1115_input_max_v": 3.3,
-  "gas_baseline_v": null,
-  "gas_span_v": null,
-  "gas_calibration_version": null,
+  "mq135_min_voltage_v": 0.25,
+  "mq135_max_voltage_v": 0.6,
+  "mq135_direction_verified": false,
+  "mq135_median_samples": 10,
+  "mq135_calibration_version": null,
   "pir_gpio_bcm": 17,
   "occupancy_grace_seconds": 300,
   "microphone_source": "alsa",
@@ -18,6 +20,19 @@
   "microphone_sample_rate_hz": 16000,
   "noise_duration_seconds": 1.0,
   "noise_calibration_version": null,
+  "fan_relay_gpio_bcm": 27,
+  "light_relay_gpio_bcm": 22,
+  "relay_interface_3v3_compatible": false,
+  "fan_relay_polarity_verified": false,
+  "fan_relay_active_high": null,
+  "light_relay_polarity_verified": false,
+  "light_relay_active_high": null,
+  "external_fan_supply_verified": false,
+  "external_light_supply_verified": false,
+  "relay_min_dwell_seconds": {
+    "fan": 30,
+    "light": 10
+  },
   "servo1_gpio_bcm": 13,
   "servo2_gpio_bcm": 26,
   "servo_min_pulse_us": null,
@@ -28,5 +43,7 @@
   "window2_open_angle_deg": null,
   "servo_endpoints_measured": false,
   "external_servo_power_verified": false,
-  "position_feedback_available": false
+  "servo_min_dwell_seconds": 120,
+  "position_feedback_available": false,
+  "automatic_control_approved": false
 }

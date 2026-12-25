@@ -51,10 +51,10 @@ def validate_action(action: Any, *, allow_unknown: bool = False) -> list[int | N
         raise ContractError("action must have 4 entries in [fan, light, window1, window2] order")
     result: list[int | None] = []
     for index, value in enumerate(action):
-        if value is None and allow_unknown and index >= 2:
+        if value is None and allow_unknown:
             result.append(None)
         elif isinstance(value, bool) or value not in (0, 1):
-            raise ContractError(f"{ACTION_ORDER[index]} must be 0 or 1" + (" or null" if allow_unknown and index >= 2 else ""))
+            raise ContractError(f"{ACTION_ORDER[index]} must be 0 or 1" + (" or null" if allow_unknown else ""))
         else:
             result.append(int(value))
     return result
@@ -76,14 +76,16 @@ def validate_observation(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ContractError("observation must be an object")
     required = set(OBSERVATION_FIELDS)
-    if set(value) - required - {"gas_adc_raw", "gas_adc_voltage_v", "sensor_metadata"}:
+    if set(value) - required - {"gas_adc_raw", "gas_adc_voltage_v", "gas_module_voltage_v", "sensor_metadata"}:
         raise ContractError("observation contains unknown fields")
     missing = required - set(value)
     if missing:
         raise ContractError(f"observation is missing fields: {', '.join(sorted(missing))}")
-    for field in ("temperature_c", "humidity_pct", "pressure_hpa", "light_lux", "gas_index", "noise_left_dbfs", "noise_right_dbfs", "gas_adc_voltage_v", "gas_adc_raw"):
+    for field in ("temperature_c", "humidity_pct", "pressure_hpa", "light_lux", "gas_index", "noise_left_dbfs", "noise_right_dbfs", "gas_adc_voltage_v", "gas_module_voltage_v", "gas_adc_raw"):
         if field in value:
             _finite_number(value[field], field)
+    if value["gas_index"] is not None and not 0.0 <= float(value["gas_index"]) <= 100.0:
+        raise ContractError("gas_index must be the MQ-135 API relative index in 0..100, not ppm or a normalized 0..1 value")
     if value.get("gas_adc_raw") is not None and (not isinstance(value["gas_adc_raw"], int) or not 0 <= value["gas_adc_raw"] <= 65535):
         raise ContractError("gas_adc_raw must be an integer from 0 to 65535 or null")
     motion = value["motion_recent"]
@@ -127,6 +129,8 @@ def validate_manifest(value: Any, *, allow_mock: bool = True) -> dict[str, Any]:
         or any(character not in "0123456789abcdefABCDEF" for character in digest)
     ):
         raise ContractError("deployable policy must include a hexadecimal artifact SHA-256 checksum")
+    if value.get("deployable") is True and value.get("observation_schema_version") != "1.1.0":
+        raise ContractError("deployable full-control policies must declare corrected observation schema 1.1.0")
     return value
 
 
@@ -146,7 +150,7 @@ def validate_event(event: Any) -> dict[str, Any]:
             UUID(event[key])
         except (TypeError, ValueError, AttributeError) as exc:
             raise ContractError(f"{key} must be a UUID") from exc
-    if event["event_type"] not in {"telemetry", "decision", "health", "command_ack"}:
+    if event["event_type"] not in {"telemetry", "decision", "health", "command_ack", "notification"}:
         raise ContractError("event_type is invalid")
     _utc_timestamp(event["observed_at"], "observed_at")
     if not isinstance(event["clock_synced"], bool):
@@ -170,4 +174,22 @@ def validate_event(event: Any) -> dict[str, Any]:
             raise ContractError("score_coverage_pct must be from 0 to 100")
         if "actual_action" in p:
             validate_action(p["actual_action"], allow_unknown=True)
+    if event["event_type"] == "notification":
+        p = event["payload"]
+        if p.get("notification_id") != event["event_id"]:
+            raise ContractError("notification_id must equal event_id for replay-safe delivery")
+        if p.get("code") not in {"high_temperature", "poor_air_quality", "excessive_noise", "sensor_failure", "safety_blocked"}:
+            raise ContractError("notification code is invalid")
+        if p.get("status") not in {"active", "resolved"}:
+            raise ContractError("notification status is invalid")
+        if p.get("severity") not in {"info", "warning", "critical"}:
+            raise ContractError("notification severity is invalid")
+        if not isinstance(p.get("message"), str) or not p["message"] or len(p["message"]) > 240:
+            raise ContractError("notification message must contain 1 to 240 characters")
+        try:
+            UUID(p.get("source_event_id"))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise ContractError("notification source_event_id must be a UUID") from exc
+        if not isinstance(p.get("details", {}), dict):
+            raise ContractError("notification details must be an object")
     return event

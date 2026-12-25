@@ -104,6 +104,8 @@ export async function ensureIndexes(db: Db) {
       db.collection("microphone_samples").createIndex({ room_id: 1, sampled_at: -1 }, { name: "room_microphone_sample_time" }),
       db.collection("settings").createIndex({ room_id: 1, version: -1 }, { unique: true, name: "room_settings_version_unique" }),
       db.collection("device_state").createIndex({ device_id: 1 }, { unique: true, name: "device_state_unique" }),
+      db.collection("notifications").createIndex({ device_id: 1, notification_id: 1 }, { unique: true, name: "device_notification_unique" }),
+      db.collection("notifications").createIndex({ room_id: 1, observed_at: -1, notification_id: -1 }, { name: "room_notification_time" }),
       db.collection("model_releases").createIndex({ model_version: 1 }, { unique: true, name: "model_version_unique" }),
     ]).then(() => undefined);
   }
