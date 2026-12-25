@@ -259,7 +259,8 @@
         "security": [
           {
             "firebaseBearer": []
-          }
+          },
+          {}
         ],
         "parameters": [
           {
@@ -273,8 +274,10 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           }
-        }
-      }
+        },
+        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user."
+      },
+      "x-public-room-id": "room-001"
     },
     "/rooms/{roomId}/history": {
       "get": {
@@ -282,7 +285,8 @@
         "security": [
           {
             "firebaseBearer": []
-          }
+          },
+          {}
         ],
         "parameters": [
           {
@@ -325,8 +329,10 @@
           "200": {
             "description": "Bounded telemetry page and cursor"
           }
-        }
-      }
+        },
+        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user."
+      },
+      "x-public-room-id": "room-001"
     },
     "/rooms/{roomId}/feedback": {
       "post": {
@@ -334,7 +340,8 @@
         "security": [
           {
             "firebaseBearer": []
-          }
+          },
+          {}
         ],
         "parameters": [
           {
@@ -348,8 +355,10 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           }
-        }
-      }
+        },
+        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user."
+      },
+      "x-public-room-id": "room-001"
     },
     "/rooms/{roomId}/settings": {
       "get": {
@@ -357,7 +366,8 @@
         "security": [
           {
             "firebaseBearer": []
-          }
+          },
+          {}
         ],
         "parameters": [
           {
@@ -368,14 +378,16 @@
           "200": {
             "description": "Current versioned room preferences"
           }
-        }
+        },
+        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user."
       },
       "put": {
         "operationId": "updateRoomSettings",
         "security": [
           {
             "firebaseBearer": []
-          }
+          },
+          {}
         ],
         "parameters": [
           {
@@ -392,8 +404,10 @@
           "422": {
             "$ref": "#/components/responses/Invalid"
           }
-        }
-      }
+        },
+        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user."
+      },
+      "x-public-room-id": "room-001"
     },
     "/rooms/{roomId}/commands": {
       "post": {
@@ -401,7 +415,8 @@
         "security": [
           {
             "firebaseBearer": []
-          }
+          },
+          {}
         ],
         "parameters": [
           {
@@ -415,8 +430,10 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           }
-        }
-      }
+        },
+        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user."
+      },
+      "x-public-room-id": "room-001"
     },
     "/rooms/{roomId}/commands/{commandId}": {
       "get": {
@@ -424,7 +441,8 @@
         "security": [
           {
             "firebaseBearer": []
-          }
+          },
+          {}
         ],
         "parameters": [
           {
@@ -438,8 +456,10 @@
           "200": {
             "description": "Command status and actual result"
           }
-        }
-      }
+        },
+        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user."
+      },
+      "x-public-room-id": "room-001"
     },
     "/admin/training-export": {
       "get": {
@@ -533,7 +553,8 @@
         "security": [
           {
             "firebaseBearer": []
-          }
+          },
+          {}
         ],
         "parameters": [
           {
@@ -544,8 +565,10 @@
           "200": {
             "description": "Device heartbeat, queue count, mode and actual acknowledgement state"
           }
-        }
-      }
+        },
+        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user."
+      },
+      "x-public-room-id": "room-001"
     },
     "/rooms/{roomId}/model": {
       "get": {
@@ -553,7 +576,8 @@
         "security": [
           {
             "firebaseBearer": []
-          }
+          },
+          {}
         ],
         "parameters": [
           {
@@ -564,8 +588,10 @@
           "200": {
             "description": "Read-only approved model manifest and parity metadata or no_approved_model"
           }
-        }
-      }
+        },
+        "description": "Unauthenticated access is allowed only when roomId is room-001; other rooms require an assigned Firebase user."
+      },
+      "x-public-room-id": "room-001"
     }
   }
 }
