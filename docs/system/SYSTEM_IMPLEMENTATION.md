@@ -31,7 +31,7 @@ There is a discrete DQN index discrepancy between the written contract and Agent
 | Raspberry Pi / Wi-Fi / I2C / I2S | Pi hostnames did not resolve and SSH was not reachable | Not tested |
 | Physical outputs | Outputs are gated and not connected to the runtime | Not actuated |
 | Firebase Hosting | CLI reported successful deployment at `https://cieq-ai-smart-classroom.web.app`; page responded to a web check | Existing version deployed; public-view update pending |
-| Vercel/MongoDB | `MONGODB_URI` secret and `MONGODB_DB=cieq_ai` are configured; Vercel SSO still protects production API | Database read/write and public route not verified |
+| Vercel/MongoDB | Branch-preview public overview returned HTTP 200 with an empty result for `room-001`; `MONGODB_URI` and `MONGODB_DB=cieq_ai` are configured | Preview read path verified; no database write or public production access verified |
 
 The public viewer files were formatted with Dart 3.14.0. The Flutter SDK copy used by this execution environment was placed under `/tmp`; package-dependent analysis and a fresh public-view build did not complete because Flutter tool startup attempted to use read-only SDK/home state. The project owner has a writable Flutter 3.50.0 installation and can run the commands in the README.
 
