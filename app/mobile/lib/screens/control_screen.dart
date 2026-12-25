@@ -55,12 +55,14 @@ class _ControlScreenState extends State<ControlScreen> {
   }
 
   Future<void> _submit() async {
-    if (widget.mode != 'manual') {
+    if (!widget.publicGuest && widget.mode != 'manual') {
       setState(() => commandState = 'Switch to manual mode first.');
       return;
     }
     final confirmed = await _confirm(
-      'Request these four binary outputs? The Raspberry Pi safety supervisor may reject the request.',
+      widget.publicGuest
+          ? 'Save this as a public output proposal? It will not be delivered to the Pi or applied to hardware.'
+          : 'Request these four binary outputs? The Raspberry Pi safety supervisor may reject the request.',
     );
     if (!confirmed) return;
     final result = await widget.onSend({
@@ -173,7 +175,7 @@ class _ControlScreenState extends State<ControlScreen> {
                   style: const TextStyle(color: Colors.white38, fontSize: 10),
                 ),
                 value: action[i] == 1,
-                onChanged: widget.publicGuest || widget.mode != 'manual' || widget.busy
+                onChanged: !widget.publicGuest && widget.mode != 'manual' || widget.busy
                     ? null
                     : (value) => setState(() => action[i] = value ? 1 : 0),
               ),
@@ -181,7 +183,7 @@ class _ControlScreenState extends State<ControlScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: widget.publicGuest || widget.busy ? null : _submit,
+                onPressed: widget.busy ? null : _submit,
                 icon: widget.busy
                     ? const SizedBox(
                         width: 16,
@@ -189,7 +191,7 @@ class _ControlScreenState extends State<ControlScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.send_outlined),
-                label: Text(widget.busy ? 'Sending…' : 'Request outputs'),
+                label: Text(widget.busy ? 'Sending…' : widget.publicGuest ? 'Save proposal' : 'Request outputs'),
               ),
             ),
           ],
@@ -208,7 +210,7 @@ class _ControlScreenState extends State<ControlScreen> {
         const SizedBox(height: 12),
         const _Panel(
           child: Text(
-            'Room-001 guest access is active. Manual fan, light, and window commands remain disabled until supervised hardware commissioning.',
+            'Room-001 guest output requests are stored as proposal-only records and are never delivered to the Pi. Signed-in teacher commands remain subject to supervised hardware commissioning.',
             style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.5),
           ),
         ),
