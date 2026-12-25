@@ -69,10 +69,9 @@ export async function requireRoomUser(request: Request, roomId: string, allowedR
     const address = request.headers.get("x-vercel-forwarded-for")
       || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
       || "unknown";
-    const salt = process.env.CIEQ_PUBLIC_PSEUDONYM_SALT || "cieq-public-room";
-    const guestId = createHash("sha256").update(`${salt}:${address}`).digest("hex").slice(0, 24);
-    enforceRateLimit(`public-room:${guestId}`, 120);
-    return { uid: `public-${guestId}`, role: "teacher", roomIds: [roomId], publicGuest: true };
+    const guestBucket = createHash("sha256").update(address).digest("hex").slice(0, 24);
+    enforceRateLimit(`public-room:${guestBucket}`, 120);
+    return { uid: "public-room-001", role: "teacher", roomIds: [roomId], publicGuest: true };
   }
   const user = await requireFirebaseUser(request);
   if (!user) throw new ApiError(401, "unauthenticated", "A valid Firebase ID token is required.");
