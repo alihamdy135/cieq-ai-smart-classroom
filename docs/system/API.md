@@ -16,7 +16,7 @@ The API is a Next.js App Router application in `backend/`. Route handlers use th
 |---|---|---|
 | `GET /api/v1/health` | Public liveness | API process is alive |
 | `GET /api/v1/health?detailed=1` | Device or admin | Authenticated Mongo ping and readiness |
-| `GET /api/v1/public/rooms/{roomId}/overview` | Public, read-only | Sanitized latest telemetry and bounded recent sensor history for the configured public room |
+| `GET /api/v1/public/rooms/{roomId}/overview` | Public, read-only | Sanitized latest telemetry and bounded recent sensor history for `room-001` |
 | `GET /api/v1/rooms` | Teacher/admin | Rooms assigned to the signed-in user |
 | `GET /api/v1/rooms/{roomId}/latest` | Room ACL or room-001 guest | Latest event with stale indicator |
 | `GET /api/v1/rooms/{roomId}/history` | Room ACL or room-001 guest | Bounded time-filtered event page |
