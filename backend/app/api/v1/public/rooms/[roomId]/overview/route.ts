@@ -63,7 +63,7 @@ function publicEvent(event: Record<string, unknown>) {
 export async function GET(request: Request, context: { params: Promise<{ roomId: string }> }) {
   try {
     const { roomId } = await context.params;
-    const publicRoomId = process.env.CIEQ_PUBLIC_ROOM_ID || "room-001";
+    const publicRoomId = "room-001";
     if (roomId !== publicRoomId) throw new ApiError(404, "not_found", "Public classroom data is not enabled for this room.");
 
     const forwardedFor = request.headers.get("x-vercel-forwarded-for")
