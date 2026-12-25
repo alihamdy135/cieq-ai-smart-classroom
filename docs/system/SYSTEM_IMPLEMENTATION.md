@@ -1,6 +1,6 @@
 # System implementation status
 
-Status as of 2026-12-24. This report describes code present in this worktree and evidence gathered on the laptop. It does not treat a simulated reading as physical evidence.
+Status as of 2026-12-25. This report describes code present in this worktree and evidence gathered on the laptop. It does not treat a simulated reading as physical evidence.
 
 ## Implemented
 
@@ -9,6 +9,7 @@ Status as of 2026-12-24. This report describes code present in this worktree and
 - `cieq status`, `diagnose`, `test-sensor`, `test-actuator`, `sample`, `sync --once`, `set-mode`, and continuous `run` commands. The collector supports 5-second sensor acquisition, 10-second event logging, 60-second proposal updates and 45-second sync attempts; it records shadow proposals and does not dispatch actuator commands.
 - Next.js App Router API with Zod request validation, Firebase ID token and room ACL checks, scoped/revocable device credentials stored as SHA-256 digests, event batch ingestion, feedback, preferences, device config/command poll and acknowledgement, model metadata/approval, training export, room history/status, and liveness/readiness endpoints.
 - Flutter dashboard, room picker, sensor cards, history filters and CSV export, manual command confirmation, teacher feedback and consent, versioned preferences, sync/model/diagnostics pages, offline cache, and an explicit simulated badge. It does not label CIEQ as model accuracy.
+- Public read-only Flutter viewer mode and a room-scoped API overview route. The public route whitelists sensor fields, omits user/teacher data and all actual output state, and returns a bounded recent history. The route is source-only in this worktree and is not yet deployed.
 - Shared visual palette from the supplied app design: charcoal/slate background and panels with coral, blue, mint and amber accents.
 - Local MongoDB Compose configuration, example environment files, CI checks, Firebase Hosting workflow gated for production, and deployment/setup documentation.
 
@@ -24,31 +25,34 @@ There is a discrete DQN index discrepancy between the written contract and Agent
 |---|---|---|
 | Edge contract, fixture and SQLite | `python3 -m unittest discover -s edge/tests -v` | 13 local tests pass |
 | Edge Python syntax | `python3 -m compileall -q edge` | Pass |
-| Backend typecheck, unit tests and build | [GitHub Actions run 13](https://github.com/alihamdy135/cieq-ai-smart-classroom/actions/runs/51660807068) | Pass; npm audit reports 0 vulnerabilities |
-| Flutter analyzer, widget tests, web and APK builds | [GitHub Actions run 13](https://github.com/alihamdy135/cieq-ai-smart-classroom/actions/runs/51660807068) | Pass; Android APK artifact uploaded |
-| MongoDB/Firebase emulator integration | No isolated emulator/project was available | Not run; API contract tests do not prove database integration |
+| Backend typecheck, unit tests and build | Backend dependencies are not present in this workspace | Not run |
+| Flutter public-view analyzer, widget tests and build | Dart formatting completed; Flutter tool startup and analysis hit read-only SDK/home state in this execution environment | Not run here |
+| MongoDB/Firebase emulator integration | Docker API access denied; Firebase CLI/emulator dependencies unavailable | Not run |
 | Raspberry Pi / Wi-Fi / I2C / I2S | Pi hostnames did not resolve and SSH was not reachable | Not tested |
 | Physical outputs | Outputs are gated and not connected to the runtime | Not actuated |
-| Vercel / Firebase Hosting | Deployment credentials and production approval not verified | Not deployed |
+| Firebase Hosting | CLI reported successful deployment at `https://cieq-ai-smart-classroom.web.app`; page responded to a web check | Existing version deployed; public-view update pending |
+| Vercel/MongoDB | `MONGODB_URI` secret and `MONGODB_DB=cieq_ai` are configured; Vercel SSO still protects production API | Database read/write and public route not verified |
 
-The laptop Flutter SDK is Flutter 3.32.3 / Dart 3.8.1, while CI uses the project pin Flutter 3.50.0 / Dart 3.10. The npm and pub lockfiles are committed and the pinned CI dependency restore/build completed. The APK artifact is available from the linked Actions run until its stated expiration.
+The public viewer files were formatted with Dart 3.14.0. The Flutter SDK copy used by this execution environment was placed under `/tmp`; package-dependent analysis and a fresh public-view build did not complete because Flutter tool startup attempted to use read-only SDK/home state. The project owner has a writable Flutter 3.50.0 installation and can run the commands in the README.
 
 ## Remaining integration work
 
 1. Agent A to repair its mock module syntax, resolve the DQN integer mapping, and provide a deployable artifact, manifest, checksum, and golden vectors. Keep the 41 input names and action array order unchanged.
-2. Add a Pi command executor that persists idempotency, checks expiry and local mode, invokes the safety guard, and writes separate proposal/allowed/actual acknowledgement records.
-3. Complete supervised Pi networking, sensor calibration and protected-output commissioning after missing parts and relay/motor details are resolved.
-4. Run authenticated API integration checks against isolated MongoDB and Firebase Auth Emulator projects; record evidence before any paid or production deployment.
+2. Add a Pi command executor that persists idempotency, checks expiry and local mode, invokes the safety guard, and writes separate proposal/allowed/actual acknowledgement records. The existing API poll and ack routes do not mean the Pi currently applies cloud commands.
+3. Add live sensor and `RaspberryPiOutputs` commissioning tests only after the Pi, missing protection parts, relay interface, measured motor endpoints, and a supervisor are available. Current runtime never dispatches to these output drivers.
+4. Restore Node 24.20 and Flutter 3.50 dependencies, generate and commit npm/pub lockfiles, and run the full CI matrix.
+5. Deploy the public overview API and public-view web build. Production Vercel deployment protection must allow the API request while keeping previews protected; the automatic review blocked that production access setting pending explicit owner approval.
+6. Test the public route and verify that only the configured room's sanitized sensor fields are returned. Test protected write routes separately against isolated MongoDB and Firebase Auth projects.
 
 ## Phase checklist
 
 | Phase | State |
 |---|---|
-| 0 Local stack and shared contract | Contract, fixtures, mock modes and CI dependency locks verified; local Mongo/Firebase emulators not run |
+| 0 Local stack and shared contract | Partially implemented; local dependency restore and emulator run blocked |
 | 1 Pi OS and Wi-Fi | Blocked on Pi reachability |
 | 2 Drivers and safety | Fake sensors and safe arbitration implemented; physical drivers uncommissioned; command execution not wired |
 | 3 Local dataset and sync | SQLite outbox and batch sync implemented; config/model download and inbound command executor remain |
-| 4 Next.js API and Atlas | Routes, schemas and CI tests pass; isolated Mongo/Firebase integration not run |
-| 5 Flutter app | Screens and mock mode implemented; analyzer, widget tests, web and APK CI builds pass |
-| 6 CI and deployment | GitHub CI passes; hosting credentials and production verification remain blocked |
+| 4 Next.js API and Atlas | Routes and schemas implemented; backend tests and DB integration not run |
+| 5 Flutter app | Public read-only entry path implemented in source; current public-view build and browser interaction remain unverified |
+| 6 CI and deployment | Existing Firebase Hosting deployment verified; public-view revision, backend route deployment and Vercel production access change remain pending |
 | 7 Model integration and final system | Mock contract adapter present; deployable Agent A release and end-to-end physical test remain |
