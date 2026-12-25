@@ -10,7 +10,7 @@ export class ApiError extends Error {
 }
 
 export type DeviceIdentity = { deviceId: string; roomId: string };
-export type UserIdentity = { uid: string; role: "teacher" | "admin"; roomIds: string[] };
+export type UserIdentity = { uid: string; role: "teacher" | "admin"; roomIds: string[]; publicGuest?: boolean };
 
 export function errorResponse(request: Request, error: unknown) {
   const requestId = randomUUID();
@@ -62,6 +62,18 @@ export async function requireDevice(request: Request): Promise<DeviceIdentity> {
 }
 
 export async function requireRoomUser(request: Request, roomId: string, allowedRoles: Array<"teacher" | "admin"> = ["teacher", "admin"]): Promise<UserIdentity> {
+  const publicRoomId = "room-001";
+  const authorization = request.headers.get("authorization");
+  if (!authorization && roomId === publicRoomId) {
+    if (!allowedRoles.includes("teacher")) throw new ApiError(403, "forbidden", "This public room operation is unavailable to guests.");
+    const address = request.headers.get("x-vercel-forwarded-for")
+      || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+      || "unknown";
+    const salt = process.env.CIEQ_PUBLIC_PSEUDONYM_SALT || "cieq-public-room";
+    const guestId = createHash("sha256").update(`${salt}:${address}`).digest("hex").slice(0, 24);
+    enforceRateLimit(`public-room:${guestId}`, 120);
+    return { uid: `public-${guestId}`, role: "teacher", roomIds: [roomId], publicGuest: true };
+  }
   const user = await requireFirebaseUser(request);
   if (!user) throw new ApiError(401, "unauthenticated", "A valid Firebase ID token is required.");
   const db = await getDb();
