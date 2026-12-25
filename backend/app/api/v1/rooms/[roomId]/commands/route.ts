@@ -11,10 +11,13 @@ export async function POST(request: Request, context: { params: Promise<{ roomId
   try {
     const { roomId } = await context.params;
     const user = await requireRoomUser(request, roomId);
-    enforceRateLimit(`user:${user.uid}:command`, 30);
+    enforceRateLimit(`${user.publicGuest ? "public" : "user"}:${user.uid}:command`, user.publicGuest ? 8 : 30);
     const command = parseOrThrow(CommandSchema, await readJson(request, 16 * 1024));
     const expiry = Date.parse(command.expires_at);
-    if (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 30 * 60_000) throw new ApiError(422, "invalid_expiry", "Command expiry must be within the next 30 minutes.");
+    const maxExpiry = Date.now() + (user.publicGuest ? 2 * 60_000 : 30 * 60_000);
+    if (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > maxExpiry) throw new ApiError(422, "invalid_expiry", user.publicGuest ? "Public room commands must expire within two minutes." : "Command expiry must be within the next 30 minutes.");
+    if (user.publicGuest && command.type === "manual_action") throw new ApiError(403, "physical_outputs_disabled", "Anonymous physical output commands are disabled until supervised hardware commissioning.");
+    if (user.publicGuest && command.type === "set_mode" && !["shadow", "safe"].includes(command.mode)) throw new ApiError(403, "guest_mode_restricted", "Public visitors may request only shadow or safe mode.");
     if (command.type === "set_mode" && command.mode === "auto" && user.role !== "admin") throw new ApiError(403, "admin_required", "Only an admin may request auto mode.");
     const db = await getDb();
     if (command.type === "set_mode" && command.mode === "auto") {
