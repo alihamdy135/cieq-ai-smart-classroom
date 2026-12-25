@@ -281,19 +281,22 @@ def verify_golden_vectors(
     adapter = adapter or PolicyAdapter(manifest, MockPolicy())
     failures: list[str] = []
     for case in vectors.get("vectors", []):
-        observation = case["observation"]
+        observation = case.get("raw_observation", case.get("observation"))
+        expected_vector = case.get("observation")
         if isinstance(observation, dict):
             context = case.get("context", {})
-            target_values = {
-                "temperature_c": context.get("temperature_target_c", 24.0),
-                "temperature_tolerance_c": context.get("temperature_tolerance_c", 2.0),
-                "humidity_pct": context.get("humidity_target_pct", 50.0),
-                "humidity_tolerance_pct": context.get("humidity_tolerance_pct", 10.0),
-                "illuminance_lux": context.get("light_target_lux", 400.0),
-                "illuminance_tolerance_lux": context.get("light_tolerance_lux", 100.0),
-                "gas_index_max": context.get("gas_index_limit", 65.0),
-                "noise_dbfs_max": context.get("noise_limit_dbfs", -28.0),
-            }
+            target_values = context.get("targets")
+            if not isinstance(target_values, dict):
+                target_values = {
+                    "temperature_c": context.get("temperature_target_c", 24.0),
+                    "temperature_tolerance_c": context.get("temperature_tolerance_c", 2.0),
+                    "humidity_pct": context.get("humidity_target_pct", 50.0),
+                    "humidity_tolerance_pct": context.get("humidity_tolerance_pct", 10.0),
+                    "illuminance_lux": context.get("light_target_lux", 400.0),
+                    "illuminance_tolerance_lux": context.get("light_tolerance_lux", 100.0),
+                    "gas_index_max": context.get("gas_index_limit", 65.0),
+                    "noise_dbfs_max": context.get("noise_limit_dbfs", -28.0),
+                }
             vector = build_policy_vector(
                 observation,
                 context.get("previous_action", [0, 0, 0, 0]),
@@ -301,9 +304,14 @@ def verify_golden_vectors(
                 day=float(context.get("day_of_week", 0.0)),
                 dwell_steps=context.get("dwell_steps_remaining", [0.0] * 4),
                 available=[bool(value) for value in context.get("actuator_available", [1, 1, 1, 1])],
-                manual_override_active=context.get("mode", "shadow") == "manual",
+                manual_override_active=context.get("manual_override_active", context.get("mode", "shadow") == "manual"),
                 targets=target_values,
+                teacher_occupancy_override=context.get("teacher_occupancy_override"),
             )
+            if isinstance(expected_vector, list) and len(expected_vector) == len(vector):
+                max_error = max(abs(float(left) - float(right)) for left, right in zip(vector, expected_vector))
+                if max_error > 1e-9:
+                    failures.append(f"{case.get('index', case.get('name', 'unnamed'))}: feature vector error {max_error}")
         else:
             vector = observation
         actual = adapter.predict(vector)
