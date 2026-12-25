@@ -12,31 +12,38 @@ import 'screens/dashboard_screen.dart';
 import 'screens/feature_screens.dart';
 import 'screens/history_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/public_dashboard_screen.dart';
 import 'services/api_client.dart';
 import 'theme/cieq_palette.dart';
 import 'widgets/cieq_charts.dart';
 
 const _runtimeMode = String.fromEnvironment('CIEQ_MODE', defaultValue: 'live');
+const _publicReadOnly = bool.fromEnvironment(
+  'CIEQ_PUBLIC_READ_ONLY',
+  defaultValue: false,
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    final options = DefaultFirebaseOptions.currentPlatform;
-    if (options.projectId.isNotEmpty && options.apiKey.isNotEmpty) {
-      await Firebase.initializeApp(options: options);
-      const emulatorHost = String.fromEnvironment('CIEQ_AUTH_EMULATOR_HOST');
-      if (emulatorHost.isNotEmpty) {
-        FirebaseAuth.instance.useAuthEmulator(
-          emulatorHost,
-          const int.fromEnvironment(
-            'CIEQ_AUTH_EMULATOR_PORT',
-            defaultValue: 9099,
-          ),
-        );
+  if (!_publicReadOnly) {
+    try {
+      final options = DefaultFirebaseOptions.currentPlatform;
+      if (options.projectId.isNotEmpty && options.apiKey.isNotEmpty) {
+        await Firebase.initializeApp(options: options);
+        const emulatorHost = String.fromEnvironment('CIEQ_AUTH_EMULATOR_HOST');
+        if (emulatorHost.isNotEmpty) {
+          FirebaseAuth.instance.useAuthEmulator(
+            emulatorHost,
+            const int.fromEnvironment(
+              'CIEQ_AUTH_EMULATOR_PORT',
+              defaultValue: 9099,
+            ),
+          );
+        }
       }
+    } catch (_) {
+      // The auth gate shows setup/sign-in state; no unauthenticated live data is fabricated.
     }
-  } catch (_) {
-    // The auth gate shows setup/sign-in state; no unauthenticated live data is fabricated.
   }
   runApp(const CieqApp());
 }
@@ -86,6 +93,7 @@ class _AuthGate extends StatelessWidget {
   const _AuthGate();
   @override
   Widget build(BuildContext context) {
+    if (_publicReadOnly) return const PublicDashboardScreen();
     if (_runtimeMode == 'mock') return const DashboardShell();
     if (Firebase.apps.isEmpty) return const _SetupBlocked();
     return StreamBuilder<User?>(
