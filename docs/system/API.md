@@ -5,7 +5,7 @@ The API is a Next.js App Router application in `backend/`. Route handlers use th
 ## Authentication and authorization
 
 - Teacher and admin requests send a Firebase ID token in `Authorization: Bearer ...`. The backend verifies its issuer, audience, expiry and RS256 signature, then checks the server-side user record and room ACL. Admin-only model actions require the admin role.
-- The public guest app can call room endpoints without Firebase only for `room-001`; requests for every other room still require Firebase authentication and room ACL. It can read bounded sensor history, device status and approved model metadata, save versioned room settings, submit consent-bound feedback as an anonymous public-room actor, and request short-lived sync/shadow/safe-mode proposals. Anonymous manual fan/light/window commands are rejected until supervised hardware commissioning. Admin and device routes remain separately authenticated. Public guest requests are rate-limited by a hash of the request address; the raw address is not stored.
+- The public guest app can call room endpoints without Firebase only for `room-001`; requests for every other room still require Firebase authentication and room ACL. It can read bounded sensor history, device status and approved model metadata, save versioned room settings, submit consent-bound feedback as an anonymous public-room actor, and request short-lived sync/shadow/safe-mode proposals. Anonymous manual fan/light/window requests are accepted only as proposal-only records and are excluded from the device poll, so they cannot actuate outputs. A signed-in teacher command still requires local Pi safety checks and supervised hardware commissioning. Admin and device routes remain separately authenticated. Public guest requests are rate-limited by a hash of the request address; the raw address is not stored.
 - Device requests use a separate bearer token. The server hashes it with SHA-256 and matches a scoped/revocable credential. `CIEQ_DEVICE_TOKEN_SHA256` is an optional single-device local/test hash; otherwise credentials are looked up in MongoDB. The raw token belongs only on the Pi.
 - The browser CORS allowlist is exact and comes from `APP_ORIGINS` or `APP_ORIGIN`. Do not use wildcard origins for credentialed application traffic.
 - No MongoDB URI, Firebase admin private key, or device token belongs in Flutter source or Git.
@@ -23,8 +23,8 @@ The API is a Next.js App Router application in `backend/`. Route handlers use th
 | `GET, PUT /api/v1/rooms/{roomId}/settings` | Room ACL or room-001 guest | Read or version-check room preferences |
 | `GET /api/v1/rooms/{roomId}/status` | Room ACL or room-001 guest | Device heartbeat and acknowledged state |
 | `GET /api/v1/rooms/{roomId}/model` | Room ACL or room-001 guest | Latest approved model metadata, or explicit empty state |
-| `POST /api/v1/rooms/{roomId}/feedback` | Room ACL or room-001 guest | Consent-bound teacher feedback linked to an event |
-| `POST /api/v1/rooms/{roomId}/commands` | Room ACL or room-001 guest | Guest may request sync/shadow/safe only; manual outputs stay gated |
+| `POST /api/v1/rooms/{roomId}/feedback` | Room ACL or room-001 guest | Consent-bound anonymous room feedback linked to an event for guests |
+| `POST /api/v1/rooms/{roomId}/commands` | Room ACL or room-001 guest | Guest mode/sync requests are limited to shadow/safe; manual outputs are saved proposal-only and never polled by the device |
 | `GET /api/v1/rooms/{roomId}/commands/{commandId}` | Room ACL or room-001 guest | Read command status and actual acknowledgement |
 | `POST /api/v1/device/events/batch` | Device scope | Validate and idempotently ingest up to 100 events |
 | `GET /api/v1/device/config` | Device scope | Read accepted settings and version |
