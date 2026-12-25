@@ -12,19 +12,20 @@ import 'screens/dashboard_screen.dart';
 import 'screens/feature_screens.dart';
 import 'screens/history_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/public_dashboard_screen.dart';
 import 'services/api_client.dart';
 import 'theme/cieq_palette.dart';
 import 'widgets/cieq_charts.dart';
 
 const _runtimeMode = String.fromEnvironment('CIEQ_MODE', defaultValue: 'live');
-const _publicGuest = bool.fromEnvironment(
-  'CIEQ_PUBLIC_GUEST',
+const _publicReadOnly = bool.fromEnvironment(
+  'CIEQ_PUBLIC_READ_ONLY',
   defaultValue: false,
 );
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!_publicGuest) {
+  if (!_publicReadOnly) {
     try {
       final options = DefaultFirebaseOptions.currentPlatform;
       if (options.projectId.isNotEmpty && options.apiKey.isNotEmpty) {
@@ -92,7 +93,7 @@ class _AuthGate extends StatelessWidget {
   const _AuthGate();
   @override
   Widget build(BuildContext context) {
-    if (_publicGuest) return const DashboardShell(publicGuest: true);
+    if (_publicReadOnly) return const PublicDashboardScreen();
     if (_runtimeMode == 'mock') return const DashboardShell();
     if (Firebase.apps.isEmpty) return const _SetupBlocked();
     return StreamBuilder<User?>(
@@ -127,15 +128,14 @@ class _SetupBlocked extends StatelessWidget {
 }
 
 class DashboardShell extends StatefulWidget {
-  const DashboardShell({super.key, this.publicGuest = false});
-  final bool publicGuest;
+  const DashboardShell({super.key});
   @override
   State<DashboardShell> createState() => _DashboardShellState();
 }
 
 class _DashboardShellState extends State<DashboardShell>
     with WidgetsBindingObserver {
-  late final ApiClient _api;
+  final ApiClient _api = ApiClient();
   Timer? _timer;
   int _selected = 0;
   List<TelemetryReading> _history = [];
@@ -168,7 +168,6 @@ class _DashboardShellState extends State<DashboardShell>
   @override
   void initState() {
     super.initState();
-    _api = ApiClient(publicGuest: widget.publicGuest);
     WidgetsBinding.instance.addObserver(this);
     if (_mock) {
       _history = List.generate(24, TelemetryReading.simulatedDemo);
@@ -333,9 +332,8 @@ class _DashboardShellState extends State<DashboardShell>
       final result = await _api.sendCommand(command);
       if (mounted)
         setState(
-          () => _notice = result['proposal_only'] == true
-              ? 'Public output proposal saved. It was not delivered to the Pi and was not applied.'
-              : 'Cloud command status: ${result['status'] ?? 'pending'}. Device acknowledgement is still required.',
+          () => _notice =
+              'Cloud command status: ${result['status'] ?? 'pending'}. Device acknowledgement is still required.',
         );
       return result;
     } catch (error) {
@@ -503,7 +501,6 @@ class _DashboardShellState extends State<DashboardShell>
           online: _online,
           mode: _device['mode']?.toString() ?? 'shadow',
           isAdmin: _api.role == 'admin',
-          publicGuest: widget.publicGuest,
           busy: _busyCommand,
           notice: _notice,
           onSend: _sendCommand,
@@ -512,7 +509,6 @@ class _DashboardShellState extends State<DashboardShell>
         return FeedbackScreen(
           current: _current,
           online: _online,
-          publicGuest: widget.publicGuest,
           onSubmit: _sendFeedback,
         );
       case 5:
@@ -572,6 +568,11 @@ class _DashboardShellState extends State<DashboardShell>
           readings: _history,
           online: _online,
           isDemo: _demo,
+          settings: _settings['settings'] is Map
+              ? (_settings['settings'] as Map).cast<String, dynamic>()
+              : const {},
+          deviceStatus: _device,
+          onMobileNoiseSample: _mock ? null : _api.sendMobileNoise,
         );
     }
   }
@@ -607,7 +608,7 @@ class _DashboardShellState extends State<DashboardShell>
                     online: _online,
                     isDemo: _demo,
                     onRefresh: _mock ? null : _refresh,
-                    onSignOut: _mock || widget.publicGuest
+                    onSignOut: _mock
                         ? null
                         : () => FirebaseAuth.instance.signOut(),
                   ),
@@ -815,7 +816,7 @@ class _NavigationRail extends StatelessWidget {
         const Padding(
           padding: EdgeInsets.all(12),
           child: Text(
-            'Room-001 guest mode exposes scoped classroom data; physical commands remain supervised.',
+            'Live values require an authenticated room and a device heartbeat.',
             style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.4),
           ),
         ),

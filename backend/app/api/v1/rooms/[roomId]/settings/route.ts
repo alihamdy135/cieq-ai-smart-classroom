@@ -7,7 +7,7 @@ import { ApiError, errorResponse, parseOrThrow, readJson, requireRoomUser } from
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-const defaults = { temperature_c: 24, temperature_tolerance_c: 2, humidity_pct: 50, humidity_tolerance_pct: 10, light_lux: 400, light_tolerance_lux: 100, gas_index_max: 65, noise_dbfs_max: -28 };
+const defaults = { temperature_c: 24, temperature_tolerance_c: 2, light_lux: 400, light_tolerance_lux: 100, gas_index_max: 65, noise_dbfs_max: -28, occupancy_grace_seconds: 300 };
 const UpdateSchema = z.object({ expected_version: z.number().int().nonnegative(), settings: SettingsSchema }).strict();
 
 export async function GET(request: Request, context: { params: Promise<{ roomId: string }> }) {

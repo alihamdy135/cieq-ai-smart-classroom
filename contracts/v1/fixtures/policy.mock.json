@@ -331,6 +331,6 @@
   },
   "missing_mask_encoding": "canonical quality fields; ok=valid, other states invalid; raw invalid measurement stays null and is imputed only for model input",
   "inference": "DummyPolicy.predict(observation, context, manifest)",
-  "golden_vectors_file": "golden_vectors.json",
+  "golden_vectors_file": "policy.golden.json",
   "note": "System Spec v1 interface fixture only; dummy policy is not deployable."
 }

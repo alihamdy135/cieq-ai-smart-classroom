@@ -10,6 +10,7 @@ class TelemetryReading {
     required this.illuminanceLux,
     required this.gasIndex,
     required this.gasAdcVoltageV,
+    this.gasAdcRaw,
     required this.noiseLeftDbfs,
     required this.noiseRightDbfs,
     required this.motionRecent,
@@ -18,6 +19,7 @@ class TelemetryReading {
     required this.scorePct,
     required this.scoreCoveragePct,
     required this.scoreDimensionsPct,
+    required this.requestedAction,
     required this.actualAction,
     required this.actualWindowStates,
     required this.modelVersion,
@@ -35,6 +37,7 @@ class TelemetryReading {
   final double? illuminanceLux;
   final double? gasIndex;
   final double? gasAdcVoltageV;
+  final int? gasAdcRaw;
   final double? noiseLeftDbfs;
   final double? noiseRightDbfs;
   final bool? motionRecent;
@@ -43,6 +46,7 @@ class TelemetryReading {
   final double? scorePct;
   final double scoreCoveragePct;
   final Map<String, double?> scoreDimensionsPct;
+  final List<int?> requestedAction;
   final List<int?> actualAction;
   final List<String> actualWindowStates;
   final String? modelVersion;
@@ -77,6 +81,18 @@ class TelemetryReading {
                 : null;
           })
         : List<int?>.filled(4, null);
+    final requestedRaw =
+        payload['allowed_action'] ?? payload['proposed_action'];
+    final requested = requestedRaw is List
+        ? List<int?>.generate(4, (index) {
+            if (index >= requestedRaw.length || requestedRaw[index] == null)
+              return null;
+            final value = requestedRaw[index];
+            return value is num && (value == 0 || value == 1)
+                ? value.toInt()
+                : null;
+          })
+        : List<int?>.filled(4, null);
     final stateRaw = payload['actual_window_states'];
     final states = stateRaw is List && stateRaw.length == 2
         ? stateRaw.map((value) => value.toString()).toList()
@@ -105,6 +121,9 @@ class TelemetryReading {
       ),
       gasIndex: _number(observation['gas_index']),
       gasAdcVoltageV: _number(observation['gas_adc_voltage_v']),
+      gasAdcRaw: observation['gas_adc_raw'] is num
+          ? (observation['gas_adc_raw'] as num).toInt()
+          : null,
       noiseLeftDbfs: _number(observation['noise_left_dbfs']),
       noiseRightDbfs: _number(observation['noise_right_dbfs']),
       motionRecent:
@@ -119,6 +138,7 @@ class TelemetryReading {
       scoreDimensionsPct: _map(
         payload['dimensions_pct'],
       ).map((key, value) => MapEntry(key.toString(), _number(value))),
+      requestedAction: requested,
       actualAction: action,
       actualWindowStates: states,
       modelVersion:
@@ -142,6 +162,7 @@ class TelemetryReading {
         'pressure_hpa': pressureHpa,
         'light_lux': illuminanceLux,
         'gas_index': gasIndex,
+        'gas_adc_raw': gasAdcRaw,
         'gas_adc_voltage_v': gasAdcVoltageV,
         'noise_left_dbfs': noiseLeftDbfs,
         'noise_right_dbfs': noiseRightDbfs,
@@ -152,6 +173,7 @@ class TelemetryReading {
       'score_pct': scorePct,
       'score_coverage_pct': scoreCoveragePct,
       'dimensions_pct': scoreDimensionsPct,
+      'allowed_action': requestedAction,
       'actual_action': actualAction,
       'actual_window_states': actualWindowStates,
       'model_version': modelVersion,
@@ -170,7 +192,7 @@ class TelemetryReading {
       recordedAt: recorded,
       source: 'simulated',
       temperatureC: 22.7 + (index % 7) * .35,
-      humidityPct: 46 + (index % 5) * 1.4,
+      humidityPct: null,
       pressureHpa: 1010 + (index % 4) * .5,
       illuminanceLux: 390 + (index % 9) * 20,
       gasIndex: null,
@@ -183,7 +205,7 @@ class TelemetryReading {
           : 'no_recent_motion',
       quality: const {
         'temperature_c': 'ok',
-        'humidity_pct': 'ok',
+        'humidity_pct': 'missing',
         'pressure_hpa': 'ok',
         'light_lux': 'ok',
         'gas_index': 'uncalibrated',
@@ -192,7 +214,7 @@ class TelemetryReading {
         'motion_recent': 'ok',
       },
       scorePct: null,
-      scoreCoveragePct: 65,
+      scoreCoveragePct: 0,
       scoreDimensionsPct: const {
         'thermal': null,
         'humidity': null,
@@ -200,7 +222,13 @@ class TelemetryReading {
         'gas': null,
         'noise': null,
       },
-      actualAction: <int?>[index % 4 == 0 ? 1 : 0, index % 2, null, null],
+      requestedAction: <int?>[
+        0,
+        0,
+        index % 3 == 0 ? 1 : 0,
+        index % 3 == 1 ? 1 : 0,
+      ],
+      actualAction: const <int?>[0, 0, null, null],
       actualWindowStates: const ['unknown', 'unknown'],
       modelVersion: null,
       stale: true,
@@ -226,6 +254,7 @@ class TelemetryReading {
     scorePct: null,
     scoreCoveragePct: 0,
     actualAction: [null, null, null, null],
+    requestedAction: [null, null, null, null],
     scoreDimensionsPct: {},
     actualWindowStates: ['unknown', 'unknown'],
     modelVersion: null,

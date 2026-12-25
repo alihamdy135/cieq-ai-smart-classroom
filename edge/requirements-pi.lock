@@ -2,10 +2,6 @@
 # NumPy remains an OS package on Raspberry Pi OS (`python3-numpy`), not pip.
 Adafruit-Blinka==10.5.0
 adafruit-circuitpython-bmp280==3.3.12
-adafruit-circuitpython-dht==4.0.12
 adafruit-circuitpython-bh1750==1.1.19
 adafruit-circuitpython-ads1x15==3.0.5
-adafruit-circuitpython-ssd1306==2.12.24
-adafruit-circuitpython-pca9685==3.4.22
-adafruit-circuitpython-motor==3.5.0
 gpiozero==2.0.1.post3

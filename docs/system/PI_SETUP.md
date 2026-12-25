@@ -1,21 +1,29 @@
-# Raspberry Pi setup and commissioning notes
+# Raspberry Pi setup and commissioning
 
-This is an operator procedure for the already-installed Raspberry Pi OS Lite 32-bit image. It was not run against a physical Pi during this work. Keep Ethernet or local console available before changing wireless settings so the only SSH path is not cut off.
+This procedure is for the supplied Raspberry Pi OS Lite 32-bit Pi 3B+ and the current final profile. The supplied SSH target is `new@10.42.0.55`; the code directory is `/home/new/cieq-integration`; the requested venv is `/home/new/cieq-ai-smart-classroom/.venv`. This environment could not open an SSH socket to that host, so all Pi facts and physical tests remain unverified.
 
-## Inventory and access checks
+## 1. Verify the Pi before changing it
 
-From the laptop, use the actual known host and account. Do not guess credentials or repeatedly retry an unknown password.
+From a laptop on the same network:
 
 ```bash
-getent hosts cieq-pi.local pi.local
-ssh -o BatchMode=yes <known-user>@<known-host> 'uname -m; cat /etc/os-release; df -h /; date -u; timedatectl status'
+ssh new@10.42.0.55 'hostname; id; uname -m; cat /etc/os-release; df -h /; date -u; timedatectl status; command -v nmcli; command -v vcgencmd && vcgencmd get_throttled'
 ```
 
-On the Pi, record the SSH username/host, `armv7l` architecture, OS release, free disk, synchronized UTC time, and (if available) `vcgencmd get_throttled`. Confirm SSH is key-authenticated and restricted to the trusted network. Do not expose port 22 publicly. Keep a record of the actual results in the hardware test report.
+Record the actual host/user, architecture (`armv7l` expected for 32-bit), Raspberry Pi OS release, free space, UTC synchronization, NetworkManager state and power flags. Do not infer these from the laptop. Do not expose SSH publicly. Keep Ethernet or local console available before Wi-Fi changes.
 
-## Wi-Fi `Shepl` and Egypt regulatory country
+If the command cannot connect, stop here and verify the host, routing and Pi power locally. Do not repeatedly try unknown passwords or change the Pi network remotely without another access path.
 
-Only do this while Ethernet/console access is available. First confirm NetworkManager is installed and owns the interface (`nmcli general status`, `nmcli device status`). Do not switch network managers or disable the current path based on assumptions.
+## 2. Wi-Fi `Shepl`, country `EG`, and recovery
+
+On the Pi, first confirm NetworkManager is present and owns `wlan0`:
+
+```bash
+nmcli general status
+nmcli device status
+```
+
+With Ethernet/console still connected, set country and connect with an interactive prompt:
 
 ```bash
 sudo raspi-config nonint do_wifi_country EG
@@ -25,35 +33,98 @@ nmcli -f NAME,TYPE,AUTOCONNECT connection show
 sudo nmcli connection modify 'Shepl' connection.autoconnect yes
 nmcli -f GENERAL.STATE,IP4.ADDRESS,IP4.GATEWAY device show wlan0
 ip route
-getent hosts example.com
-curl --fail --silent --show-error https://<approved-api-host>/api/v1/health
+getent hosts cieq-ai-backend.vercel.app
+curl --fail --silent --show-error https://cieq-ai-backend.vercel.app/api/v1/health
 ```
 
-`--ask` requests the Wi-Fi password interactively; do not place it in a command argument, shell history, log, `.env`, screenshot, or repository. If the SSID profile is named differently, inspect `nmcli connection show` and use that actual profile name. If authentication fails once, stop and confirm the password with the owner before another attempt. Keep Ethernet up through Wi-Fi validation. After a supervised reboot, verify Wi-Fi autoconnect, assigned address, gateway, DNS, and HTTPS health again. Record offline behavior separately by removing only internet access while retaining local access.
+If the connection profile name differs from `Shepl`, inspect it and use the actual name. `--ask` prompts for the Wi-Fi password; do not paste it in the shell command or record it in logs, screenshots, `.env`, or Git. After one authentication failure, stop and confirm the password with the owner before trying again. Reboot only while Ethernet/console remains available, then verify autoconnect, address, gateway, DNS and HTTPS again. Check offline queueing by disconnecting only internet access while preserving local access.
 
-## I2C, I2S and sensors
+## 3. Enable I2C and inspect microphone support
 
-Record current boot configuration and installed overlay documentation before changing it:
+Before changing overlays, inspect the installed OS documentation and actual cards:
 
 ```bash
-sudo raspi-config nonint get_i2c
+sudo raspi-config nonint do_i2c 0
 ls -l /boot/firmware/overlays/README /boot/overlays/README 2>/dev/null
 arecord -l
 aplay -l
 ```
 
-Enable I2C using the supported Raspberry Pi OS configuration tool, reboot, then use `i2cdetect -y 1` only after confirming all connected boards tolerate the bus voltage. Do not assume `dtparam=i2s=on` creates an ALSA card. Choose a dual-microphone overlay only when the installed OS overlay README and the microphone board’s channel-select wiring confirm the supported configuration. Then verify `arecord -l` and a bounded stereo capture to a discarded stream. The app stores only calculated left/right dBFS values; it does not store or transmit PCM. dBFS is not calibrated SPL.
+Reboot if I2C was newly enabled, then run `i2cdetect -y 1`. Confirm expected addresses `0x76` (BMP280), `0x23` (BH1750) and `0x48` (ADS1115). Check board voltage compatibility before scanning a bus with connected devices.
 
-The current code has addresses in `edge/config/hardware.example.json`: BMP280 `0x76` (fallback `0x77`), BH1750 `0x23`, ADS1115 `0x48`, and PCA9685 `0x40`. Confirm actual addresses on the assembled bus. The DHT11, PIR, MQ-135, display, microphone, relay, servo and switch wiring still needs sensor-by-sensor commissioning.
+The Pi microphone source can be ALSA/I2S, USB or another ALSA capture device. Use an I2S overlay only when the installed overlay README and the microphone board/channel wiring identify the supported option. Do not assume `dtparam=i2s=on` creates an ALSA capture device. Verify the actual device with a bounded `arecord` capture that discards data, then `cieq test-sensor microphone --physical`. The application stores only dBFS features; it never stores or uploads PCM. dBFS is not calibrated dBA.
 
-## Software and restricted service
+## 4. Install edge dependencies
 
-Use Raspberry Pi OS packages for board access and NumPy where required; keep Python dependencies in a versioned virtual environment. The ARM pin list is in `edge/requirements-pi.lock`. Check that every selected package has an armhf wheel or builds cleanly on the Pi before recording installation as passed. No PyTorch installation is needed on the Pi.
+Use OS packages for board and system components, then the provided pip pins in the existing venv. Verify ARM package installation on the Pi itself:
 
-Create a dedicated `cieq-edge` service user. Store the hardware configuration under `/etc/cieq/hardware.json` with root ownership and only the service group able to read it. Store credentials in `/etc/cieq/edge.env`, root-owned with mode `0600`; put the raw device token there only on the Pi, not in the repository. Add only the verified `i2c`, `gpio`, and `audio` groups the driver actually needs. See `edge/systemd/cieq-edge.service.example` for filesystem and restart restrictions.
+```bash
+sudo apt update
+sudo apt install -y python3-venv python3-numpy python3-gpiozero i2c-tools alsa-utils
+python3 -m venv --system-site-packages /home/new/cieq-ai-smart-classroom/.venv
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m pip install --upgrade pip
+cd /home/new/cieq-integration
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m pip install -r edge/requirements-pi.lock
+```
 
-Start with `CIEQ_MODE=mock`. For read-only physical sensor acquisition, first inspect the code and wiring, then set `CIEQ_MODE=physical` and `CIEQ_PHYSICAL_SENSORS=1` only under supervised commissioning. The service still records only shadow proposals. Physical outputs remain disabled, and `cieq test-actuator` intentionally returns blocked.
+No PyTorch installation is needed on the Pi. Keep credentials out of the source tree. Prepare the service account and config only after reviewing the actual board and connected wiring:
 
-## Rollback and safety
+```bash
+sudo useradd --system --home /var/lib/cieq --create-home --shell /usr/sbin/nologin cieq-edge
+sudo usermod -aG i2c,gpio,audio cieq-edge
+sudo install -d -o root -g cieq-edge -m 0750 /etc/cieq
+sudo install -o root -g cieq-edge -m 0640 edge/config/hardware.example.json /etc/cieq/hardware.json
+sudo install -o root -g root -m 0600 /dev/null /etc/cieq/edge.env
+```
 
-Preserve the existing boot/network configuration before edits. Keep Ethernet or console until Wi-Fi has survived reboot. Do not change I2S overlays or output wiring by remote guesswork. On any unexpected switch state, output initialization, undervoltage, overheating, repeated sensor timeouts, or unavailable local disable, stop the service and disconnect actuator power safely under supervision. Never repeatedly restart a servo against a blocked mechanism.
+Fill `/etc/cieq/hardware.json` only with values verified on this hardware. Specifically measure and record the ADS1115 divider ratio, safe input ceiling, MQ baseline/span, microphone capture device/channels, servo pulse widths, closed/open angles and separately powered rail verification. The checked-in example intentionally leaves these unknown. The edge env file must hold the HTTPS API base, room/device ID, raw device token and local SQLite path; keep it root-owned and never commit it. Use a scoped/revocable device credential.
+
+## 5. Read-only sensor checks and 5/10/60/45-second service
+
+All following hardware reads are sensor-only. Run from the repository root. Each command prints values, quality and sample metadata; a missing reading fails or remains explicitly unavailable. Use the combined `sample` once after the independent checks:
+
+```bash
+cd /home/new/cieq-integration
+export CIEQ_DB_PATH=/var/lib/cieq/edge.sqlite3
+export CIEQ_HARDWARE_CONFIG=/etc/cieq/hardware.json
+export CIEQ_MODE=physical
+export CIEQ_PHYSICAL_SENSORS=1
+
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-i2c
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor bmp280 --physical
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor bh1750 --physical
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor ads1115 --physical
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor mq135 --physical
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor pir --physical
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor microphone --physical
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq sample
+```
+
+`bmp280` reports temperature and pressure separately. `mq135` cannot pass relative-index calibration until the divider and baseline/span are verified. PIR CLI output shows the instantaneous input only as a diagnostic; the runtime uses motion history and grace. The combined sample writes one local event/outbox entry and reports whether its source is physical.
+
+The service example is `edge/systemd/cieq-edge.service.example`; it starts with mock defaults. Only after successful read-only tests should the Pi operator install a local service override that sets `CIEQ_MODE=physical` and `CIEQ_PHYSICAL_SENSORS=1`. Keep output enable and local manual arming unset. The configured loops are 5-second sensor acquisition, 10-second event storage, 60-second shadow inference/proposal, and 45-second sync/config/command polling.
+
+## 6. Servo power and supervised unloaded test
+
+Do not enable movement until the separate servo supply, common ground, polarity, supply current margin, signal wiring, physical clearance and local disable are checked. Do not drive the servos from GPIO or a breadboard high-current path. First inspect `vcgencmd get_throttled`; active undervoltage blocks the test. Investigate any historical fault before relying on the supply.
+
+With the servo horn/linkage unloaded and a person physically supervising the Pi, measure safe endpoints; never assume 0°/180° are safe. Record pulse widths and per-window angles in the protected Pi configuration. Only then, from an interactive Pi terminal, the supervisor can run one explicit test:
+
+```bash
+export CIEQ_PHYSICAL_OUTPUTS=1
+export CIEQ_SUPERVISED_CONFIRMATION=SUPERVISED_HARDWARE_READY
+python3 -m edge.cieq test-actuator window1 --target open --unloaded --confirm-physical
+```
+
+The CLI asks for the exact confirmation text, checks power flags and requires both calibrated endpoint and external power flags. Repeat for the other window only after inspecting the first test. This procedure has not been run here. No automatic mode is enabled. No physical position can be confirmed without feedback.
+
+## 7. Inspect and recover
+
+```bash
+python3 -m edge.cieq status
+python3 -m edge.cieq diagnose
+python3 -m edge.cieq sync --once
+journalctl -u cieq-edge --since '1 hour ago' --no-pager
+```
+
+The SQLite outbox retains unacknowledged events and retries after network recovery. A command received before a Pi restart is not repeated if execution state is ambiguous; it is acknowledged as fault with unknown window positions. Stop the service and safely isolate servo power if output behavior, heat, rail voltage, sensor timing or emergency disable is unexpected.

@@ -1,36 +1,39 @@
 # Integration report
 
-## Shared contract
+## Scope integrated in this branch update
 
-The application/API/edge layers consume the existing 41-input order and keep the action vector `[fan, light, window1, window2]`. This branch does not edit `ml/`. `contracts/README.md` records the unresolved discrete DQN index mismatch and the syntax issue in Agent A’s mock module. The current edge adapter verifies the manifest and golden action vectors using a local compatibility path. No accuracy or real control claim is attached to the mock.
+- Simplified edge pin/device profile and opt-in Pi sensors for the connected components listed in `hardware/WIRING_AND_READINESS.md`.
+- Retained the exact shared model input order and four-action order `[fan, light, window1, window2]`. No `ml/` model features or action order were changed.
+- Added window-only safety arbitration, occupancy grace handling, teacher targets, unavailable fan/light enforcement and separate requested/allowed/actual/commanded-angle/unknown-position fields.
+- Added durable local settings and command state, command polling/expiry/idempotency, restart fault acknowledgement, and explicit local/manual/output arming gates.
+- Updated Flutter overview/history/settings/control/notification paths for the final components. In-app phone microphone capture is opt-in and stores/sends a derived dBFS value only.
+- Updated API validation and route/storage code for raw ADC diagnostics, room-authenticated mobile noise samples and unknown-position servo acknowledgements.
+- Rewrote setup, hardware evidence and implementation documentation for this profile.
 
-## Changes by layer
+## Acceptance status
 
-- `contracts/v1`: schemas for observations, event, proposed/actual actions, policy manifest, OpenAPI and simulated golden event.
-- `edge/cieq`: input validation, deterministic simulator, feature adapter, score/coverage, safety decision, SQLite outbox, batch sync and diagnostics. Continuous `run` is shadow collection only; cloud commands are not applied.
-- `backend`: versioned route set, auth, validation, indexes/migration, room data, settings, feedback, device commands/ack and model metadata.
-- `app/mobile`: mock/live mode separation, color theme from design PDF, live/null sensor rendering, history/export, bounded foreground polling, feedback, settings and status views.
-- `hardware`, `docs/system`, workflows and examples: readiness and operational evidence, with unverified steps clearly separated.
+| Layer | Status | Evidence / gap |
+|---|---|---|
+| Shared contracts | Local syntax validated | 41 policy feature names and action order kept unchanged; contract tests are among the 23 passing Python tests |
+| Edge Python | Passed local test suite | 26 tests; fake sensors and mocked output/HTTP only |
+| SQLite | Local tests pass | WAL/outbox, replay conflict, settings/command persistence and retry covered by software tests |
+| Physical Pi | Not verified | SSH socket access blocked; no sensor measurements or servo actuation |
+| Next.js/MongoDB | Changes authored; build/tests pending | npm registry unavailable; isolated Mongo integration not run |
+| Flutter | Changes authored; build/tests pending | pub.dev unavailable; no generated lockfile update and no web/APK build |
+| Firebase/Vercel | Not redeployed | No new deployment or production verification claimed |
+| Agent 2 policy | Pending integration | Current policy is local mock/shadow; exported artifact, scaler, decoder, signature/checksum and golden vectors remain required |
 
-## What was actually checked
+## Important behavior
 
-Python edge unit tests (13) and compileall pass locally. GitHub Actions run 13 passes backend lint/tests/build, npm audit, edge checks, Flutter analysis/tests, web release build and Android APK build. npm audit reports zero vulnerabilities. The laptop Flutter SDK is older than the project pin; the pinned CI toolchain supplied current build evidence. The API tests do not exercise a live database. No Mongo/Firebase emulator integration, hardware test, or deployment was verified.
+Events are queued locally and sent to the server using the device credential. Room teacher operations use Firebase ID-token verification and the existing room ACL. The app's mobile noise endpoint requires room authorization. Device/API errors leave the record queued or command pending/rejected; they do not cause the UI to claim a command ran. `actual_window_states` stays `unknown` because the simplified wiring has no mechanical feedback.
 
-## Integration blockers and owners
+Auto mode is locked in the edge command executor and UI until an approved deployable policy and physical commissioning are complete. Manual servo movement additionally needs an in-person operator, separate power verification, measured endpoints, local environment arming, non-expired command and a successful output driver initialization.
 
-| Blocker | Owner / action |
-|---|---|
-| `ml/rl/mock_policy.py` syntax issue and DQN index parity | Agent A; keep 41 feature labels/order and action array order fixed |
-| Physical Pi unreachable; missing two NPN stages and one limit switch; relay interface unknown | Hardware owner and supervised operator |
-| Pi inbound command executor/idempotent actual ack not connected to runtime | Edge/integrator follow-up after hardware readiness |
-| Local SDK and emulator mismatch | Use the pinned CI toolchain; run isolated MongoDB/Firebase emulator integration before claiming live integration |
-| Firebase/Vercel/Atlas credentials and production approval not verified | Owner; configure isolated preview credentials and approve any cost-bearing promotion |
+## Remaining end-to-end work
 
-## Next acceptance sequence
-
-1. Resolve Agent A’s DQN encoding discrepancy and verify manifest/golden-vector parity.
-2. Run authenticated API integration tests against isolated MongoDB and Firebase Auth Emulator projects.
-3. Commission Pi OS/network and read-only sensors; record real readings and calibration.
-4. Finish local command execution and safe output tests under supervision, including expiry, replay, reboot, disconnect and switch-fault cases.
-5. Run shadow mode against live sensors and compare policy proposals with the approved rule baseline.
-6. Seek owner approval before physical auto output or a production release.
+1. Re-run dependency installs and full CI with the pinned Flutter/Node toolchains when package registries are reachable.
+2. Configure the Pi only after SSH and physical identity are verified; run the per-sensor tests and store actual output logs.
+3. Measure MQ divider/baseline/span and servo electrical/mechanical endpoints; resolve power flags before unloaded supervised movements.
+4. Run API integration against an isolated MongoDB and Firebase Auth test/emulator project, including room-001 ACL and command ACK replay/fault tests.
+5. Validate edge sync through a network drop/restart/partial ACK and 24-hour offline simulation, then test with real Pi sensor events.
+6. Integrate Agent 2's export and golden vectors, stay in shadow, then request owner review before any automatic physical control or production promotion.

@@ -76,14 +76,16 @@ def validate_observation(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ContractError("observation must be an object")
     required = set(OBSERVATION_FIELDS)
-    if set(value) - required - {"gas_adc_voltage_v", "sensor_metadata"}:
+    if set(value) - required - {"gas_adc_raw", "gas_adc_voltage_v", "sensor_metadata"}:
         raise ContractError("observation contains unknown fields")
     missing = required - set(value)
     if missing:
         raise ContractError(f"observation is missing fields: {', '.join(sorted(missing))}")
-    for field in ("temperature_c", "humidity_pct", "pressure_hpa", "light_lux", "gas_index", "noise_left_dbfs", "noise_right_dbfs", "gas_adc_voltage_v"):
+    for field in ("temperature_c", "humidity_pct", "pressure_hpa", "light_lux", "gas_index", "noise_left_dbfs", "noise_right_dbfs", "gas_adc_voltage_v", "gas_adc_raw"):
         if field in value:
             _finite_number(value[field], field)
+    if value.get("gas_adc_raw") is not None and (not isinstance(value["gas_adc_raw"], int) or not 0 <= value["gas_adc_raw"] <= 65535):
+        raise ContractError("gas_adc_raw must be an integer from 0 to 65535 or null")
     motion = value["motion_recent"]
     if motion is not None and not isinstance(motion, bool):
         raise ContractError("motion_recent must be boolean or null")
@@ -118,9 +120,13 @@ def validate_manifest(value: Any, *, allow_mock: bool = True) -> dict[str, Any]:
         raise ContractError("policy action order must be [fan, light, window1, window2]")
     if value.get("deployable") is not True and not allow_mock:
         raise ContractError("non-deployable mock policy is not accepted in physical mode")
-    digest = value.get("sha256")
-    if value.get("deployable") is True and (not isinstance(digest, str) or len(digest) != 64):
-        raise ContractError("deployable policy must include a SHA-256 checksum")
+    digest = value.get("artifact_sha256", value.get("sha256"))
+    if value.get("deployable") is True and (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(character not in "0123456789abcdefABCDEF" for character in digest)
+    ):
+        raise ContractError("deployable policy must include a hexadecimal artifact SHA-256 checksum")
     return value
 
 

@@ -10,7 +10,7 @@ export class ApiError extends Error {
 }
 
 export type DeviceIdentity = { deviceId: string; roomId: string };
-export type UserIdentity = { uid: string; role: "teacher" | "admin"; roomIds: string[]; publicGuest?: boolean };
+export type UserIdentity = { uid: string; role: "teacher" | "admin"; roomIds: string[] };
 
 export function errorResponse(request: Request, error: unknown) {
   const requestId = randomUUID();
@@ -62,17 +62,6 @@ export async function requireDevice(request: Request): Promise<DeviceIdentity> {
 }
 
 export async function requireRoomUser(request: Request, roomId: string, allowedRoles: Array<"teacher" | "admin"> = ["teacher", "admin"]): Promise<UserIdentity> {
-  const publicRoomId = "room-001";
-  const authorization = request.headers.get("authorization");
-  if (!authorization && roomId === publicRoomId) {
-    if (!allowedRoles.includes("teacher")) throw new ApiError(403, "forbidden", "This public room operation is unavailable to guests.");
-    const address = request.headers.get("x-vercel-forwarded-for")
-      || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-      || "unknown";
-    const guestBucket = createHash("sha256").update(address).digest("hex").slice(0, 24);
-    enforceRateLimit(`public-room:${guestBucket}`, 120);
-    return { uid: "public-room-001", role: "teacher", roomIds: [roomId], publicGuest: true };
-  }
   const user = await requireFirebaseUser(request);
   if (!user) throw new ApiError(401, "unauthenticated", "A valid Firebase ID token is required.");
   const db = await getDb();
@@ -111,6 +100,8 @@ export async function ensureIndexes(db: Db) {
       db.collection("commands").createIndex({ device_id: 1, status: 1, expires_at: 1 }, { name: "device_commands_status_expiry" }),
       db.collection("commands").createIndex({ command_id: 1 }, { unique: true, name: "command_id_unique" }),
       db.collection("feedback").createIndex({ room_id: 1, feedback_id: 1 }, { unique: true, name: "room_feedback_id_unique" }),
+      db.collection("microphone_samples").createIndex({ room_id: 1, sample_id: 1 }, { unique: true, name: "room_microphone_sample_unique" }),
+      db.collection("microphone_samples").createIndex({ room_id: 1, sampled_at: -1 }, { name: "room_microphone_sample_time" }),
       db.collection("settings").createIndex({ room_id: 1, version: -1 }, { unique: true, name: "room_settings_version_unique" }),
       db.collection("device_state").createIndex({ device_id: 1 }, { unique: true, name: "device_state_unique" }),
       db.collection("model_releases").createIndex({ model_version: 1 }, { unique: true, name: "model_version_unique" }),

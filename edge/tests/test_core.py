@@ -11,10 +11,12 @@ from urllib.parse import urlsplit
 
 from edge.cieq.contracts import ContractError, decode_dqn_action, encode_dqn_action, validate_event, validate_manifest
 from edge.cieq.daemon import EdgeRuntime
+from edge.cieq.command_sync import CommandSync
 from edge.cieq.drivers.fake import FakeSensors
+from edge.cieq.drivers.raspberry_pi import DriverUnavailable, RaspberryPiOutputs, RaspberryPiSensors
 from edge.cieq.feature_vector import build_policy_vector
-from edge.cieq.policy import MockPolicy, verify_golden_vectors
-from edge.cieq.safety import SafetySupervisor
+from edge.cieq.policy import MockPolicy, PolicyAdapter, verify_golden_vectors
+from edge.cieq.safety import EnvironmentalArbiter, SafetySupervisor
 from edge.cieq.storage import EventConflict, SQLiteStore
 from edge.cieq.sync import sync_once
 
@@ -51,6 +53,22 @@ class ContractTests(unittest.TestCase):
         failures = verify_golden_vectors(manifest, ROOT / "contracts/v1/fixtures/policy.golden.json")
         self.assertEqual([], failures)
 
+    def test_manifest_adapter_keeps_feature_and_action_order(self):
+        manifest = json.loads((ROOT / "contracts/v1/fixtures/policy.mock.json").read_text())
+
+        class CapturePolicy:
+            received = None
+
+            def predict(self, observation, missing_mask=None):
+                self.received = observation
+                return [0, 1, 0, 1]
+
+        predictor = CapturePolicy()
+        adapter = PolicyAdapter(manifest, predictor)
+        action = adapter.predict([0.25] * 41)
+        self.assertEqual([0, 1, 0, 1], action)
+        self.assertEqual([0.25] * 41, predictor.received)
+
 
 class StorageTests(unittest.TestCase):
     def test_atomic_outbox_and_duplicate_conflict(self):
@@ -67,6 +85,19 @@ class StorageTests(unittest.TestCase):
             store.acknowledge([], [event["event_id"]])
             self.assertEqual(0, store.pending_count())
             self.assertEqual("ok", store.integrity_check())
+
+    def test_command_payload_is_durable_and_conflicts_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStore(Path(directory) / "edge.sqlite3")
+            command = {
+                "command_id": str(uuid4()), "type": "manual_action",
+                "action": [0, 0, 1, 0], "expires_at": "2026-12-25T18:00:00Z",
+            }
+            self.assertEqual("received", store.remember_command(command, "room-001"))
+            self.assertEqual("received", store.remember_command(command, "room-001"))
+            altered = {**command, "action": [0, 0, 0, 1]}
+            with self.assertRaises(EventConflict):
+                store.remember_command(altered, "room-001")
 
     def test_restart_preserves_pending_events(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -92,15 +123,16 @@ class SafetyTests(unittest.TestCase):
         observation = FakeSensors().sample()
         result = SafetySupervisor(mode="shadow").decide(observation, [1, 1, 1, 1], [0, 0, None, None])
         self.assertFalse(result.eligible_for_driver)
-        self.assertEqual((1, 1, 0, 0), result.allowed_action)
-        self.assertIn("window1_position_or_limit_unverified", result.block_reasons)
+        self.assertEqual((0, 0, 1, 1), result.allowed_action)
+        self.assertIn("fan_unavailable", result.block_reasons)
+        self.assertEqual((0, 0, None, None), result.actual_action)
 
     def test_auto_requires_approval_and_readiness(self):
-        observation = FakeSensors().sample()
+        observation = FakeSensors({"gas_index": 20.0}).sample()
+        observation["quality"]["gas_index"] = "ok"
         supervisor = SafetySupervisor(mode="auto", physical_outputs_enabled=True)
-        options = {"window_states": ("closed", "closed"), "limit_faults": (False, False)}
-        denied = supervisor.decide(observation, [1, 0, 0, 0], [0, 0, 0, 0], model_approved=False, hardware_ready=True, **options)
-        allowed = supervisor.decide(observation, [1, 0, 0, 0], [0, 0, 0, 0], model_approved=True, hardware_ready=True, **options)
+        denied = supervisor.decide(observation, [0, 0, 1, 0], [0, 0, None, None], model_approved=False, hardware_ready=True)
+        allowed = supervisor.decide(observation, [0, 0, 1, 0], [0, 0, None, None], model_approved=True, hardware_ready=True)
         self.assertFalse(denied.eligible_for_driver)
         self.assertTrue(allowed.eligible_for_driver)
 
@@ -112,12 +144,39 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual((0, 0, 0, 0), result.allowed_action)
         self.assertIn("manual_override_missing_or_expired", result.block_reasons)
 
+    def test_unknown_occupancy_holds_prior_requested_windows(self):
+        observation = FakeSensors({"motion_recent": None}).sample()
+        result = EnvironmentalArbiter().propose(observation, [0, 0, 1, 1], previous_windows=(1, 0))
+        self.assertEqual((0, 0, 1, 0), result.action)
+        self.assertIn("occupancy_unknown_hold", result.reasons)
+
+    def test_confirmed_vacancy_requests_safe_closure(self):
+        observation = FakeSensors({"motion_recent": False}).sample()
+        result = EnvironmentalArbiter().propose(observation, [0, 0, 1, 1])
+        self.assertEqual((0, 0, 0, 0), result.action)
+        self.assertIn("vacancy_confirmed_close_request", result.reasons)
+
+    def test_ventilation_has_priority_over_low_light(self):
+        observation = FakeSensors({"temperature_c": 29.0, "light_lux": 50.0, "gas_index": 90.0}).sample()
+        observation["quality"]["gas_index"] = "ok"
+        result = EnvironmentalArbiter().propose(observation, [0, 0, 0, 0])
+        self.assertEqual((0, 0, 1, 1), result.action)
+        self.assertIn("air_quality_ventilation_priority", result.reasons)
+        self.assertIn("temperature_ventilation_priority", result.reasons)
+
 
 class FakeDriverTests(unittest.TestCase):
     def test_missing_sensor_is_null_and_flagged(self):
         observation = FakeSensors({"humidity_pct": None}).sample()
         self.assertIsNone(observation["humidity_pct"])
         self.assertEqual("missing", observation["quality"]["humidity_pct"])
+
+    def test_final_profile_does_not_fill_humidity_or_unavailable_gas(self):
+        observation = FakeSensors().sample()
+        self.assertIsNone(observation["humidity_pct"])
+        self.assertEqual("missing", observation["quality"]["humidity_pct"])
+        self.assertIsNone(observation["gas_index"])
+        self.assertEqual("uncalibrated", observation["quality"]["gas_index"])
 
     def test_feature_vector_has_frozen_shape_and_finite_values(self):
         vector = build_policy_vector(FakeSensors().sample(), [0, 0, 0, 0], hour=8.5, day=1)
@@ -139,8 +198,50 @@ class FakeDriverTests(unittest.TestCase):
             first = runtime.record_observation(observation, control_due=True)
             second = runtime.record_observation(observation, control_due=False)
             self.assertEqual(1, policy.calls)
-            self.assertEqual([1, 0, 0, 0], first["payload"]["proposed_action"])
+            self.assertEqual([1, 0, 0, 0], first["payload"]["policy_proposal"])
             self.assertEqual(first["payload"]["proposed_action"], second["payload"]["proposed_action"])
+            self.assertEqual(0, first["payload"]["proposed_action"][0])
+            self.assertEqual([0, 0, None, None], first["payload"]["actual_action"])
+
+    def test_runtime_loads_mock_manifest_as_shadow_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStore(Path(directory) / "edge.sqlite3")
+            with patch.dict(os.environ, {"CIEQ_POLICY_MANIFEST": str(ROOT / "contracts/v1/fixtures/policy.mock.json")}):
+                runtime = EdgeRuntime(store, sensors=FakeSensors())
+            event = runtime.sample_once()
+            self.assertEqual("dummy-rule-1.0", event["payload"]["model_version"])
+            self.assertEqual("manifest_loaded_shadow_only", event["payload"]["model_load_status"])
+
+
+class PhysicalDriverGateTests(unittest.TestCase):
+    def test_servo_driver_refuses_to_open_without_physical_enable(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(DriverUnavailable):
+                RaspberryPiOutputs({}, physical_enable=False, supervised_confirmation="")
+
+    def test_active_undervoltage_blocks_servo_initialization(self):
+        hardware = {
+            "external_servo_power_verified": True,
+            "servo_endpoints_measured": True,
+            "servo1_gpio_bcm": 13,
+            "servo2_gpio_bcm": 26,
+        }
+        with patch.dict(os.environ, {"CIEQ_PHYSICAL_OUTPUTS": "1"}, clear=True):
+            with patch("edge.cieq.drivers.raspberry_pi.subprocess.run", return_value=MagicMock(stdout="throttled=0x1")):
+                with self.assertRaisesRegex(DriverUnavailable, "undervoltage"):
+                    RaspberryPiOutputs(hardware, physical_enable=True, supervised_confirmation="SUPERVISED_HARDWARE_READY")
+
+    def test_microphone_pcm_is_reduced_in_memory_to_dbfs(self):
+        driver = object.__new__(RaspberryPiSensors)
+        driver.microphone_source = "alsa_i2s"
+        driver.microphone_channels = 2
+        driver.capture_device = "fake"
+        driver.noise_duration_seconds = 1.0
+        pcm = b"".join(__import__("struct").pack("<hh", 8192, 4096) for _ in range(32))
+        with patch("edge.cieq.drivers.raspberry_pi.subprocess.check_output", return_value=pcm):
+            left, right = driver._read_noise_dbfs()
+        self.assertAlmostEqual(-12.04, left, places=1)
+        self.assertAlmostEqual(-18.06, right, places=1)
 
 
 class SyncTests(unittest.TestCase):
@@ -169,8 +270,71 @@ class SyncTests(unittest.TestCase):
                 result = sync_once(store)
             self.assertEqual({"accepted": 1, "duplicates": 1, "rejected": 1}, {key: result[key] for key in ("accepted", "duplicates", "rejected")})
             self.assertEqual(0, store.pending_count())
-            with store.connect() as db:
+            with store.transaction() as db:
                 self.assertEqual(1, db.execute("SELECT COUNT(*) FROM outbox WHERE quarantined=1").fetchone()[0])
+
+
+class CommandTests(unittest.TestCase):
+    def test_auto_mode_and_unarmed_manual_actions_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStore(Path(directory) / "edge.sqlite3")
+            runner = CommandSync(store, api_base="https://example.invalid/api", device_token="x" * 40)
+            future = "2099-12-25T18:00:00Z"
+            auto = runner._execute({"type": "set_mode", "mode": "auto", "expires_at": future}, {})
+            self.assertEqual("rejected", auto["status"])
+            store.set_sync_state("controller_mode", "manual")
+            action = runner._execute({"type": "manual_action", "action": [0, 0, 1, 0], "expires_at": future}, {})
+            self.assertEqual("rejected", action["status"])
+            self.assertIn("locally armed", action["note"])
+
+    def test_armed_manual_uses_fake_output_and_keeps_position_unknown(self):
+        class FakeOutputs:
+            def __init__(self, config, **_kwargs):
+                self.config = config
+                self.calls = []
+
+            def command_window(self, window, target):
+                self.calls.append((window, target))
+                return {"commanded_angle_deg": 25.0 if target == "closed" else 140.0}
+
+            def close(self):
+                return None
+
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "hardware.json"
+            config_path.write_text("{}")
+            store = SQLiteStore(Path(directory) / "edge.sqlite3")
+            store.set_sync_state("controller_mode", "manual")
+            runner = CommandSync(store, output_factory=FakeOutputs)
+            command = {"type": "manual_action", "action": [0, 0, 1, 0], "expires_at": "2099-12-25T18:00:00Z"}
+            with patch.dict(os.environ, {
+                "CIEQ_LOCAL_MANUAL_ARMED": "1",
+                "CIEQ_PHYSICAL_OUTPUTS": "1",
+                "CIEQ_SUPERVISED_CONFIRMATION": "SUPERVISED_HARDWARE_READY",
+                "CIEQ_HARDWARE_CONFIG": str(config_path),
+            }):
+                result = runner._execute(command, {})
+            self.assertEqual("applied", result["status"])
+            self.assertEqual([0, 0, None, None], result["actual_action"])
+            self.assertEqual(["unknown", "unknown"], result["actual_window_states"])
+            self.assertEqual([140.0, 25.0], result["servo_commanded_angles_deg"])
+
+    def test_expired_command_does_not_open_output_driver(self):
+        class NeverOutputs:
+            def __init__(self, *_args, **_kwargs):
+                raise AssertionError("expired command must not open GPIO")
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStore(Path(directory) / "edge.sqlite3")
+            store.set_sync_state("controller_mode", "manual")
+            runner = CommandSync(store, output_factory=NeverOutputs)
+            with patch.dict(os.environ, {
+                "CIEQ_LOCAL_MANUAL_ARMED": "1",
+                "CIEQ_PHYSICAL_OUTPUTS": "1",
+                "CIEQ_SUPERVISED_CONFIRMATION": "SUPERVISED_HARDWARE_READY",
+            }):
+                result = runner._execute({"type": "manual_action", "action": [0, 0, 1, 0], "expires_at": "2000-01-01T00:00:00Z"}, {})
+            self.assertEqual("expired", result["status"])
 
 
 if __name__ == "__main__":

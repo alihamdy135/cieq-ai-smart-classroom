@@ -11,6 +11,7 @@
     "pressure_hpa": { "$ref": "#/$defs/measurement" },
     "light_lux": { "$ref": "#/$defs/measurement" },
     "gas_index": { "$ref": "#/$defs/measurement" },
+    "gas_adc_raw": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
     "gas_adc_voltage_v": { "$ref": "#/$defs/measurement" },
     "noise_left_dbfs": { "$ref": "#/$defs/measurement" },
     "noise_right_dbfs": { "$ref": "#/$defs/measurement" },

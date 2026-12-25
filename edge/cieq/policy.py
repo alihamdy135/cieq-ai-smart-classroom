@@ -53,8 +53,10 @@ class NumpyMlpPolicy:
             if weight.ndim != 2 or weight.shape[0] != previous or bias.shape != (weight.shape[1],):
                 raise ContractError("MLP layer shapes do not chain from the 41-feature input")
             previous = weight.shape[1]
-        if previous != 8:
-            raise ContractError("final layer must provide 2 logits for each of the four actions")
+        self.output_encoding = manifest.get("output_encoding", "four_binary_logits")
+        expected_outputs = {"four_binary_logits": 8, "dqn_q_values_lsb_fan": 16}.get(self.output_encoding)
+        if expected_outputs is None or previous != expected_outputs:
+            raise ContractError("final layer shape does not match the declared action decoder")
 
     def predict(self, observation: list[float], missing_mask: list[int] | None = None) -> list[int]:
         x = self.np.asarray(observation, dtype=self.np.float64)
@@ -75,6 +77,8 @@ class NumpyMlpPolicy:
                     x = self.np.tanh(x)
                 elif activation != "identity":
                     raise ContractError("unsupported hidden-layer activation")
+        if self.output_encoding == "dqn_q_values_lsb_fan":
+            return decode_dqn_action(int(self.np.argmax(x)))
         logits = x.reshape((4, 2))
         return [int(row[1] > row[0]) for row in logits]
 
@@ -83,6 +87,33 @@ class PolicyAdapter:
     def __init__(self, manifest: dict[str, Any], predictor: Predictor):
         self.manifest = validate_manifest(manifest)
         self.predictor = predictor
+        scaler = self.manifest.get("scaler")
+        if scaler is None:
+            if self.manifest.get("deployable") is True:
+                raise ContractError("deployable policy manifest must include its normalization scaler")
+            scaler = {}
+        if not isinstance(scaler, dict):
+            raise ContractError("policy scaler must be an object")
+        self.means = self._scaler_values(scaler, "means", 0.0)
+        self.stds = self._scaler_values(scaler, "stds", 1.0)
+        self.clip_min = self._scaler_values(scaler, "clip_min", -math.inf)
+        self.clip_max = self._scaler_values(scaler, "clip_max", math.inf)
+        if any(value <= 0 for value in self.stds):
+            raise ContractError("policy scaler standard deviations must be positive")
+        if any(low > high for low, high in zip(self.clip_min, self.clip_max)):
+            raise ContractError("policy scaler clip bounds are invalid")
+
+    @staticmethod
+    def _scaler_values(scaler: dict[str, Any], key: str, default: float) -> list[float]:
+        values = scaler.get(key, [default] * len(FEATURES))
+        if not isinstance(values, list) or len(values) != len(FEATURES):
+            raise ContractError(f"policy scaler {key} must contain exactly 41 values")
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in values):
+            # Infinite default clip bounds are represented internally, not in JSON.
+            if key not in scaler:
+                return [default] * len(FEATURES)
+            raise ContractError(f"policy scaler {key} must contain finite numbers")
+        return [float(value) for value in values]
 
     @classmethod
     def load(cls, manifest_path: str | Path, *, physical_mode: bool = False) -> "PolicyAdapter":
@@ -92,27 +123,67 @@ class PolicyAdapter:
         if manifest.get("deployable") is not True:
             if physical_mode:
                 raise ContractError("the mock policy cannot be installed for physical control")
-            return cls(manifest, MockPolicy())
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if manifest.get("sha256") != digest:
-            raise ContractError("policy checksum mismatch")
+            adapter = cls(manifest, MockPolicy())
+            golden_name = manifest.get("golden_vectors_file")
+            if not isinstance(golden_name, str) or not golden_name:
+                raise ContractError("policy manifest must reference golden inference vectors")
+            golden_path = (path.parent / golden_name).resolve()
+            if path.parent.resolve() not in golden_path.parents or not golden_path.is_file():
+                raise ContractError("policy golden vectors must be a file beside the manifest")
+            failures = verify_golden_vectors(manifest, golden_path, adapter=adapter)
+            if failures:
+                raise ContractError(f"policy golden inference mismatch: {failures[0]}")
+            return adapter
+        if manifest.get("runtime") != "numpy_mlp_json":
+            raise ContractError("this edge build only supports the numpy_mlp_json policy runtime")
+        artifact_file = manifest.get("artifact_file")
+        if not isinstance(artifact_file, str) or not artifact_file:
+            raise ContractError("deployable manifest must reference a JSON artifact file")
+        artifact_path = (path.parent / artifact_file).resolve()
+        if path.parent.resolve() not in artifact_path.parents or not artifact_path.is_file():
+            raise ContractError("policy artifact must be a file beside the manifest")
+        digest = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+        expected_digest = manifest.get("artifact_sha256", manifest.get("sha256"))
+        if not isinstance(expected_digest, str) or expected_digest.lower() != digest:
+            raise ContractError("policy artifact checksum mismatch")
+        artifact = json.loads(artifact_path.read_text(encoding="utf-8"))
+        if not isinstance(artifact, dict) or "weights" not in artifact or "biases" not in artifact:
+            raise ContractError("JSON policy artifact must contain weights and biases")
         try:
             import numpy as np
         except ImportError as exc:
             raise ContractError("NumPy is required for an approved policy") from exc
-        return cls(manifest, NumpyMlpPolicy(manifest, np))
+        adapter = cls(manifest, NumpyMlpPolicy({**manifest, **artifact}, np))
+        golden_name = manifest.get("golden_vectors_file")
+        if not isinstance(golden_name, str) or not golden_name:
+            raise ContractError("deployable policy manifest must reference golden inference vectors")
+        golden_path = (path.parent / golden_name).resolve()
+        if path.parent.resolve() not in golden_path.parents or not golden_path.is_file():
+            raise ContractError("policy golden vectors must be a file beside the manifest")
+        failures = verify_golden_vectors(manifest, golden_path, adapter=adapter)
+        if failures:
+            raise ContractError(f"policy golden inference mismatch: {failures[0]}")
+        return adapter
 
     def predict(self, observation: list[float], missing_mask: list[int] | None = None) -> list[int]:
-        return [int(value) for value in validate_action(self.predictor.predict(observation, missing_mask))]
+        if len(observation) != len(FEATURES) or any(not math.isfinite(float(value)) for value in observation):
+            raise ContractError("policy input must contain exactly 41 finite values")
+        normalized = [
+            max(low, min(high, (float(value) - mean) / std))
+            for value, mean, std, low, high in zip(observation, self.means, self.stds, self.clip_min, self.clip_max)
+        ]
+        return [int(value) for value in validate_action(self.predictor.predict(normalized, missing_mask))]
 
 
-def verify_golden_vectors(manifest: dict[str, Any], vectors_path: str | Path) -> list[str]:
+def verify_golden_vectors(
+    manifest: dict[str, Any], vectors_path: str | Path, *, adapter: PolicyAdapter | None = None
+) -> list[str]:
     from .feature_vector import build_policy_vector
 
     vectors = json.loads(Path(vectors_path).read_text(encoding="utf-8"))
     if vectors.get("action_order") != list(ACTION_ORDER):
         raise ContractError("golden vector action order mismatch")
-    adapter = PolicyAdapter(manifest, MockPolicy())
+    adapter = adapter or PolicyAdapter(manifest, MockPolicy())
     failures: list[str] = []
     for case in vectors.get("vectors", []):
         observation = case["observation"]

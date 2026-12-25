@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/telemetry.dart';
 import '../theme/cieq_palette.dart';
 import '../widgets/cieq_charts.dart';
+import '../widgets/mobile_noise_monitor.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
@@ -10,11 +11,17 @@ class DashboardScreen extends StatelessWidget {
     required this.readings,
     required this.online,
     required this.isDemo,
+    this.settings = const {},
+    this.deviceStatus = const {},
+    this.onMobileNoiseSample,
   });
   final TelemetryReading current;
   final List<TelemetryReading> readings;
   final bool online;
   final bool isDemo;
+  final Map<String, dynamic> settings;
+  final Map<String, dynamic> deviceStatus;
+  final MobileNoiseSender? onMobileNoiseSample;
 
   @override
   Widget build(BuildContext context) {
@@ -27,14 +34,7 @@ class DashboardScreen extends StatelessWidget {
         Icons.thermostat,
         coral,
         (r) => r.temperatureC,
-      ),
-      _SensorValue(
-        'Humidity',
-        current.humidityPct,
-        '% RH',
-        Icons.water_drop_outlined,
-        blue,
-        (r) => r.humidityPct,
+        'temperature_c',
       ),
       _SensorValue(
         'Pressure',
@@ -43,6 +43,7 @@ class DashboardScreen extends StatelessWidget {
         Icons.compress,
         mint,
         (r) => r.pressureHpa,
+        'pressure_hpa',
       ),
       _SensorValue(
         'Light',
@@ -51,6 +52,7 @@ class DashboardScreen extends StatelessWidget {
         Icons.wb_sunny_outlined,
         amber,
         (r) => r.illuminanceLux,
+        'light_lux',
       ),
       _SensorValue(
         'Gas index',
@@ -59,6 +61,7 @@ class DashboardScreen extends StatelessWidget {
         Icons.air_outlined,
         const Color(0xFFD18DFF),
         (r) => r.gasIndex,
+        'gas_index',
       ),
       _SensorValue(
         'Noise · left',
@@ -67,6 +70,7 @@ class DashboardScreen extends StatelessWidget {
         Icons.graphic_eq,
         blue,
         (r) => r.noiseLeftDbfs,
+        'noise_left_dbfs',
       ),
       _SensorValue(
         'Noise · right',
@@ -75,6 +79,7 @@ class DashboardScreen extends StatelessWidget {
         Icons.graphic_eq,
         mint,
         (r) => r.noiseRightDbfs,
+        'noise_right_dbfs',
       ),
     ];
     final motion = current.motionRecent == null
@@ -85,6 +90,8 @@ class DashboardScreen extends StatelessWidget {
     final timestamp =
         current.recordedAt?.toLocal().toString().split('.').first ??
         'No reading yet';
+    final alerts = _alerts(current, settings, deviceStatus, online, isDemo);
+    final noiseThreshold = _setting(settings, 'noise_dbfs_max', -28.0);
     return ListView(
       padding: EdgeInsets.fromLTRB(pad, 10, pad, 28),
       children: [
@@ -146,7 +153,7 @@ class DashboardScreen extends StatelessWidget {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: ['thermal', 'humidity', 'light', 'gas', 'noise']
+            children: ['thermal', 'light', 'gas', 'noise']
                 .map(
                   (name) => _DimensionChip(
                     name: name,
@@ -156,6 +163,28 @@ class DashboardScreen extends StatelessWidget {
                 .toList(),
           ),
         ],
+        const SizedBox(height: 14),
+        _Panel(
+          title: 'Notifications',
+          subtitle: alerts.isEmpty
+              ? 'No current alerts'
+              : '${alerts.length} current alert${alerts.length == 1 ? '' : 's'}',
+          child: alerts.isEmpty
+              ? const Text(
+                  'No threshold or device faults are currently reported.',
+                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final alert in alerts)
+                      _Notice(
+                        text: alert,
+                        icon: Icons.notifications_active_outlined,
+                      ),
+                  ],
+                ),
+        ),
         const SizedBox(height: 14),
         LayoutBuilder(
           builder: (context, box) {
@@ -174,6 +203,7 @@ class DashboardScreen extends StatelessWidget {
                     width: width,
                     child: _SensorCard(
                       sensor: sensor,
+                      quality: current.quality[sensor.qualityKey] ?? 'missing',
                       values: readings
                           .map(sensor.value)
                           .whereType<double>()
@@ -184,37 +214,60 @@ class DashboardScreen extends StatelessWidget {
             );
           },
         ),
+        if (!isDemo) ...[
+          const SizedBox(height: 12),
+          MobileNoiseMonitor(
+            thresholdDbfs: noiseThreshold,
+            onSample: onMobileNoiseSample,
+          ),
+        ],
         const SizedBox(height: 14),
         _Panel(
           title: 'Room and output state',
-          subtitle: 'Actual hardware state reported by the edge device',
+          subtitle:
+              'Requested servo command and reported physical state are shown separately',
           child: Wrap(
             spacing: 22,
             runSpacing: 12,
             children: [
               _StateItem('Motion', motion, current.motionRecent == true),
               _StateItem(
-                'Fan',
-                _binary(current.actualAction, 0),
-                current.actualAction.length > 0 && current.actualAction[0] == 1,
+                'Occupancy',
+                _occupancy(current.occupancyState),
+                current.occupancyState == 'occupied_recent_motion',
+              ),
+              _StateItem('Raspberry Pi', online ? 'Online' : 'Offline', online),
+              _StateItem(
+                'Window 1 request',
+                _requested(current.requestedAction, 2),
+                current.requestedAction.length > 2 &&
+                    current.requestedAction[2] == 1,
               ),
               _StateItem(
-                'Light',
-                _binary(current.actualAction, 1),
-                current.actualAction.length > 1 && current.actualAction[1] == 1,
-              ),
-              _StateItem(
-                'Window 1',
+                'Window 1 position',
                 _window(current.actualWindowStates, 0),
                 current.actualWindowStates.isNotEmpty &&
                     current.actualWindowStates[0] == 'open',
               ),
               _StateItem(
-                'Window 2',
+                'Window 2 request',
+                _requested(current.requestedAction, 3),
+                current.requestedAction.length > 3 &&
+                    current.requestedAction[3] == 1,
+              ),
+              _StateItem(
+                'Window 2 position',
                 _window(current.actualWindowStates, 1),
                 current.actualWindowStates.length > 1 &&
                     current.actualWindowStates[1] == 'open',
               ),
+              if (deviceStatus['last_command_status'] == 'rejected' ||
+                  deviceStatus['last_command_status'] == 'fault')
+                _StateItem(
+                  'Last servo request',
+                  deviceStatus['last_command_status'].toString(),
+                  false,
+                ),
             ],
           ),
         ),
@@ -255,18 +308,25 @@ class _SensorValue {
     this.icon,
     this.color,
     this.value,
+    this.qualityKey,
   );
   final String title, unit;
   final double? number;
   final IconData icon;
   final Color color;
   final double? Function(TelemetryReading) value;
+  final String qualityKey;
 }
 
 class _SensorCard extends StatelessWidget {
-  const _SensorCard({required this.sensor, required this.values});
+  const _SensorCard({
+    required this.sensor,
+    required this.values,
+    required this.quality,
+  });
   final _SensorValue sensor;
   final List<double> values;
+  final String quality;
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(15),
@@ -295,7 +355,7 @@ class _SensorCard extends StatelessWidget {
         ),
         const SizedBox(height: 3),
         Text(
-          sensor.unit,
+          '${sensor.unit} · $quality',
           style: TextStyle(
             color: sensor.color,
             fontSize: 10,
@@ -506,13 +566,112 @@ class _Notice extends StatelessWidget {
   );
 }
 
-String _binary(List<int?> action, int index) =>
-    index >= action.length || action[index] == null
-    ? 'Unknown'
-    : action[index] == 1
-    ? 'On'
-    : 'Off';
 String _window(List<String> states, int index) =>
     index >= states.length || states[index] == 'unknown'
     ? 'Unknown'
     : states[index];
+
+String _requested(List<int?> action, int index) =>
+    index >= action.length || action[index] == null
+    ? 'No request'
+    : action[index] == 1
+    ? 'Open requested'
+    : 'Close requested';
+
+String _occupancy(String value) => switch (value) {
+  'occupied_recent_motion' => 'Occupied (recent motion)',
+  'no_recent_motion' => 'Vacancy confirmed after grace',
+  _ => 'Unknown',
+};
+
+double _setting(Map<String, dynamic> settings, String key, double fallback) {
+  final value = settings[key];
+  return value is num && value.isFinite ? value.toDouble() : fallback;
+}
+
+List<String> _alerts(
+  TelemetryReading current,
+  Map<String, dynamic> settings,
+  Map<String, dynamic> device,
+  bool online,
+  bool isDemo,
+) {
+  final alerts = <String>[];
+  if (current.temperatureC != null &&
+      current.temperatureC! >
+          _setting(settings, 'temperature_c', 24) +
+              _setting(settings, 'temperature_tolerance_c', 2)) {
+    alerts.add(
+      'High temperature: ${current.temperatureC!.toStringAsFixed(1)} °C exceeds the teacher target.',
+    );
+  }
+  if (current.gasIndex != null &&
+      current.quality['gas_index'] == 'ok' &&
+      current.gasIndex! > _setting(settings, 'gas_index_max', 65)) {
+    alerts.add(
+      'Poor relative air quality: the gas index is above the teacher threshold.',
+    );
+  }
+  final threshold = _setting(settings, 'noise_dbfs_max', -28);
+  final noise = [
+    current.noiseLeftDbfs,
+    current.noiseRightDbfs,
+  ].whereType<double>();
+  if (noise.any((value) => value > threshold)) {
+    alerts.add(
+      'Excessive noise: a classroom microphone is above the dBFS threshold.',
+    );
+  }
+  const monitored = [
+    'temperature_c',
+    'pressure_hpa',
+    'light_lux',
+    'gas_index',
+    'motion_recent',
+  ];
+  if (monitored.any(
+    (field) => const {
+      'missing',
+      'stale',
+      'error',
+      'out_of_range',
+    }.contains(current.quality[field]),
+  )) {
+    alerts.add(
+      'Sensor failure or stale reading: check the affected sensor and its timestamp in Diagnostics.',
+    );
+  }
+  if ((current.quality['noise_left_dbfs'] == 'missing' ||
+          current.quality['noise_left_dbfs'] == 'error') &&
+      (current.quality['noise_right_dbfs'] == 'missing' ||
+          current.quality['noise_right_dbfs'] == 'error')) {
+    alerts.add(
+      'Noise microphone is unavailable. Enable the mobile microphone or check the Pi ALSA input.',
+    );
+  }
+  if (current.quality['gas_index'] == 'uncalibrated') {
+    alerts.add(
+      'Relative MQ-135 gas index needs calibration; this is not a CO₂ reading.',
+    );
+  }
+  if (!isDemo && (!online || _piHeartbeatIsStale(device['last_seen_at']))) {
+    alerts.add(
+      'Raspberry Pi is offline or its heartbeat is over two minutes old; cached readings may be stale.',
+    );
+  }
+  if (device['last_command_status'] == 'rejected' ||
+      device['last_command_status'] == 'fault') {
+    final note = device['last_command_note']?.toString();
+    alerts.add(
+      'Servo request was ${device['last_command_status']}${note == null ? '' : ': $note'}.',
+    );
+  }
+  return alerts;
+}
+
+bool _piHeartbeatIsStale(dynamic raw) {
+  if (raw is! String) return true;
+  final lastSeen = DateTime.tryParse(raw)?.toUtc();
+  return lastSeen == null ||
+      DateTime.now().toUtc().difference(lastSeen) > const Duration(minutes: 2);
+}

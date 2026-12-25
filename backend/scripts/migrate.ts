@@ -9,8 +9,8 @@ try {
   const db = client.db(process.env.MONGODB_DB || "cieq_ai");
   await ensureIndexes(db);
   await db.collection("schema_migrations").updateOne(
-    { migration_id: "0001-contract-v1-indexes" },
-    { $setOnInsert: { migration_id: "0001-contract-v1-indexes", applied_at: new Date(), contract_version: "1.0" } },
+    { migration_id: "0002-window-profile-mobile-noise" },
+    { $setOnInsert: { migration_id: "0002-window-profile-mobile-noise", applied_at: new Date(), contract_version: "1.0" } },
     { upsert: true },
   );
   process.stdout.write(`CIEQ contract v1 indexes ready for database ${db.databaseName}.\n`);

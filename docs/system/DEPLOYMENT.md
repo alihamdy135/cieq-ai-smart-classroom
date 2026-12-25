@@ -2,7 +2,7 @@
 
 ## Tool versions
 
-The intended CI versions are Node `24.20.0` (`.nvmrc`), Flutter `3.50.0` and Dart `3.10` (`.flutter-version`), and Python `3.11.11` in `.github/workflows/ci.yml`. Direct npm and pub dependency versions are exact in `backend/package.json` and `app/mobile/pubspec.yaml`. Dependency lockfiles could not be generated in this laptop environment because npm and pub registries did not resolve; the CI workflows currently use `npm install` and `flutter pub get` pending an online run that can produce reviewed lockfiles.
+The intended CI versions are Node `24.20.0` (`.nvmrc`), Flutter `3.50.0` / Dart `3.14.0` (`.flutter-version`), and Python `3.11.11` in `.github/workflows/ci.yml`. Direct npm and pub dependency versions are exact in `backend/package.json` and `app/mobile/pubspec.yaml`. Dependency lockfiles could not be regenerated/reviewed in this laptop environment because npm and pub registries did not resolve; the CI workflows currently use `npm install` and `flutter pub get` pending an online run.
 
 ## CI
 
@@ -22,9 +22,9 @@ No current deployment URL or database write is verified by this implementation r
 
 ## Firebase Hosting and Android
 
-The public guest web app is built with `--dart-define=CIEQ_PUBLIC_GUEST=true`, `--dart-define=CIEQ_PUBLIC_ROOM_ID=room-001`, `--dart-define=CIEQ_MODE=live`, and the reviewed `CIEQ_API_BASE_URL`. It skips Firebase sign-in and uses room-001 only. Guests can view classroom data, save preferences, submit anonymous feedback, and request sync/shadow/safe mode. Fan, light, and window requests are stored as proposal-only records and excluded from Pi polling; they cannot actuate hardware. Admin actions and all other rooms remain protected.
+The public read-only web view is built with `--dart-define=CIEQ_PUBLIC_READ_ONLY=true`, `--dart-define=CIEQ_MODE=live`, and the reviewed `CIEQ_API_BASE_URL`. It does not initialize Firebase Auth or ask visitors to sign in. It calls only the public overview endpoint. Commands, settings, feedback, and admin actions remain unavailable in this mode. Set Vercel `CIEQ_PUBLIC_ROOM_ID` to the one room intended for public display, and set `APP_ORIGIN` to the Firebase Hosting origin.
 
-Keep Vercel deployment protection route-safe: its setting applies to the whole deployment and cannot expose only one API path. The existing project-wide protection setting is unchanged; the assigned production domain is the entry point, while preview deployment URLs remain protected. After the room-001 API code is deployed, its guest handlers enforce the room scope in code and rate-limit public requests. Publish `app/mobile/build/web` through Firebase Hosting after the API deployment is ready. The workflow includes PR preview and gated main deployment.
+For the Vercel API production domain to serve this public endpoint, Vercel Authentication must leave production deployments public while previews remain protected. The public route itself is read-only, room-scoped, rate-limited, and returns sanitized telemetry. Review the exposed sensor fields before changing the public room. Publish `app/mobile/build/web` through Firebase Hosting after the API deployment is ready. The workflow includes PR preview and gated main deployment.
 
 The CI workflow builds an Android APK artifact; this is not Play Store publication. Verify Android signing and client configuration separately before distributing it. The APK must use the same tested API and Firebase project as the preview.
 

@@ -8,14 +8,12 @@ class ControlScreen extends StatefulWidget {
     required this.online,
     required this.mode,
     required this.isAdmin,
-    this.publicGuest = false,
     required this.busy,
     required this.notice,
     required this.onSend,
   });
   final bool online, busy;
   final bool isAdmin;
-  final bool publicGuest;
   final String mode;
   final String? notice;
   final Future<Map<String, dynamic>?> Function(Map<String, dynamic>) onSend;
@@ -24,12 +22,9 @@ class ControlScreen extends StatefulWidget {
 }
 
 class _ControlScreenState extends State<ControlScreen> {
-  List<int> action = [
-    0,
-    0,
-    0,
-    0,
-  ]; // Frozen order: fan, light, window1, window2.
+  // Keep the model/API order frozen while this hardware profile exposes only
+  // the two window servos: [fan=0, light=0, window1, window2].
+  List<int> action = [0, 0, 0, 0];
   String? commandState;
 
   Future<void> _setMode(String value) async {
@@ -55,14 +50,12 @@ class _ControlScreenState extends State<ControlScreen> {
   }
 
   Future<void> _submit() async {
-    if (!widget.publicGuest && widget.mode != 'manual') {
+    if (widget.mode != 'manual') {
       setState(() => commandState = 'Switch to manual mode first.');
       return;
     }
     final confirmed = await _confirm(
-      widget.publicGuest
-          ? 'Save this as a public output proposal? It will not be delivered to the Pi or applied to hardware.'
-          : 'Request these four binary outputs? The Raspberry Pi safety supervisor may reject the request.',
+      'Request these servo angles? A person must supervise at the Pi. The servos have no position feedback, so the app cannot confirm where a window ended up.',
     );
     if (!confirmed) return;
     final result = await widget.onSend({
@@ -112,7 +105,7 @@ class _ControlScreenState extends State<ControlScreen> {
       ),
       const SizedBox(height: 6),
       const Text(
-        'Commands are proposals until the edge device returns an applied or rejected acknowledgement. Expired or offline commands are never shown as executed.',
+        'Window commands remain requests until the Raspberry Pi acknowledges the servo output. Servo angles are commanded positions; physical window positions are unconfirmed.',
         style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
       ),
       const SizedBox(height: 16),
@@ -127,12 +120,8 @@ class _ControlScreenState extends State<ControlScreen> {
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
-              children: [
-                'shadow',
-                if (!widget.publicGuest) 'manual',
-                'safe',
-                if (widget.isAdmin) 'auto',
-              ].map(
+              children: ['shadow', 'manual', 'safe']
+                  .map(
                     (value) => ChoiceChip(
                       label: Text(value.toUpperCase()),
                       selected: widget.mode == value,
@@ -143,8 +132,23 @@ class _ControlScreenState extends State<ControlScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Reported device mode: ${widget.mode} · cloud ${widget.online ? 'reachable' : 'offline'}. Auto requests are admin-only and still require Pi validation.',
+              'Reported device mode: ${widget.mode} · cloud ${widget.online ? 'reachable' : 'offline'}. Manual requests require in-person supervision.',
               style: const TextStyle(color: Colors.white54, fontSize: 10),
+            ),
+            const SizedBox(height: 10),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.lock_outline, color: CieqPalette.amber),
+              title: Text(
+                'Automatic mode locked',
+                style: TextStyle(fontSize: 12),
+              ),
+              subtitle: Text(
+                widget.isAdmin
+                    ? 'Approve the model and complete physical commissioning before an automatic release can be enabled.'
+                    : 'An administrator must approve the model and physical commissioning before this can be enabled.',
+                style: const TextStyle(color: Colors.white38, fontSize: 10),
+              ),
             ),
           ],
         ),
@@ -153,15 +157,15 @@ class _ControlScreenState extends State<ControlScreen> {
       _Panel(
         child: Column(
           children: [
-            for (var i = 0; i < 4; i++)
+            for (var i = 2; i < 4; i++)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(
                   const [
-                    'Fan relay',
-                    'Light relay',
-                    'Window motor 1',
-                    'Window motor 2',
+                    'Unavailable fan output',
+                    'Unavailable light output',
+                    'Window servo 1',
+                    'Window servo 2',
                   ][i],
                   style: const TextStyle(
                     fontSize: 12,
@@ -169,13 +173,11 @@ class _ControlScreenState extends State<ControlScreen> {
                   ),
                 ),
                 subtitle: Text(
-                  i > 1
-                      ? 'Open = 1 · Close = 0 · Pi limit-switch interlock required'
-                      : 'On = 1 · Off = 0',
+                  'Open request = 1 · Close request = 0 · window position feedback is not installed',
                   style: const TextStyle(color: Colors.white38, fontSize: 10),
                 ),
                 value: action[i] == 1,
-                onChanged: !widget.publicGuest && widget.mode != 'manual' || widget.busy
+                onChanged: widget.mode != 'manual' || widget.busy
                     ? null
                     : (value) => setState(() => action[i] = value ? 1 : 0),
               ),
@@ -191,7 +193,9 @@ class _ControlScreenState extends State<ControlScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.send_outlined),
-                label: Text(widget.busy ? 'Sending…' : widget.publicGuest ? 'Save proposal' : 'Request outputs'),
+                label: Text(
+                  widget.busy ? 'Sending…' : 'Request window servo positions',
+                ),
               ),
             ),
           ],
@@ -206,19 +210,10 @@ class _ControlScreenState extends State<ControlScreen> {
           ),
         ),
       ],
-      if (widget.publicGuest) ...[
-        const SizedBox(height: 12),
-        const _Panel(
-          child: Text(
-            'Room-001 guest output requests are stored as proposal-only records and are never delivered to the Pi. Signed-in teacher commands remain subject to supervised hardware commissioning.',
-            style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.5),
-          ),
-        ),
-      ],
       const SizedBox(height: 12),
       const _Panel(
         child: Text(
-          'The API and app do not drive GPIO. The Pi must validate command identity, expiry, mode, fresh sensors, switch state, output wiring, and its local emergency disable before applying any action.',
+          'The app sends an expiring request. The Pi must validate identity, locally armed manual mode, measured servo angle bounds, external power and its local disable before movement. Manual mode is a supervised teacher override. Fan and light actions are unavailable, and physical window positions remain unconfirmed.',
           style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.5),
         ),
       ),

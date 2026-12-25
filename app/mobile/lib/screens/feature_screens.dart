@@ -12,11 +12,9 @@ class FeedbackScreen extends StatefulWidget {
     required this.current,
     required this.online,
     required this.onSubmit,
-    this.publicGuest = false,
   });
   final TelemetryReading current;
   final bool online;
-  final bool publicGuest;
   final JsonSender onSubmit;
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -24,8 +22,7 @@ class FeedbackScreen extends StatefulWidget {
 
 class _FeedbackScreenState extends State<FeedbackScreen> {
   final Map<String, double> ratings = {
-    for (final key in const ['thermal', 'humidity', 'light', 'air', 'acoustic'])
-      key: 50,
+    for (final key in const ['thermal', 'light', 'air', 'acoustic']) key: 50,
   };
   double overall = 50;
   String direction = 'comfortable';
@@ -39,15 +36,13 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     padding: const EdgeInsets.all(18),
     children: [
       Text(
-        widget.publicGuest ? 'Room feedback' : 'Teacher feedback',
+        'Teacher feedback',
         style: Theme.of(context).textTheme.headlineMedium,
       ),
       const SizedBox(height: 6),
-      Text(
-        widget.publicGuest
-            ? 'Anonymous ratings are stored separately from the sensor-derived CIEQ score and linked to the current observation.'
-            : 'Ratings are stored separately from the sensor-derived CIEQ score and linked to the current observation.',
-        style: const TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
+      const Text(
+        'Ratings are stored separately from the sensor-derived CIEQ score and linked to the current observation.',
+        style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
       ),
       const SizedBox(height: 14),
       _Panel(
@@ -101,7 +96,6 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               ),
               items: const [
                 DropdownMenuItem(value: 'thermal', child: Text('Thermal')),
-                DropdownMenuItem(value: 'humidity', child: Text('Humidity')),
                 DropdownMenuItem(value: 'light', child: Text('Light')),
                 DropdownMenuItem(value: 'air', child: Text('Air')),
                 DropdownMenuItem(value: 'acoustic', child: Text('Acoustic')),
@@ -245,12 +239,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             for (final item in const [
               ('temperature_c', 'Temperature target °C', 16.0, 32.0),
               ('temperature_tolerance_c', 'Temperature tolerance °C', .5, 6.0),
-              ('humidity_pct', 'Humidity target %', 20.0, 80.0),
-              ('humidity_tolerance_pct', 'Humidity tolerance %', 2.0, 30.0),
               ('light_lux', 'Light target lux', 50.0, 2000.0),
               ('light_tolerance_lux', 'Light tolerance lux', 10.0, 500.0),
               ('gas_index_max', 'Relative gas index limit', 0.0, 100.0),
               ('noise_dbfs_max', 'Noise threshold dBFS', -100.0, 0.0),
+              (
+                'occupancy_grace_seconds',
+                'Occupancy grace period (seconds)',
+                60.0,
+                3600.0,
+              ),
             ])
               _BoundedSlider(
                 keyName: item.$1,
@@ -297,10 +295,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       notice = null;
     });
     try {
-      final result = await widget.onSave(
-        (widget.value['version'] as num?)?.toInt() ?? 0,
-        values,
-      );
+      final result = await widget
+          .onSave((widget.value['version'] as num?)?.toInt() ?? 0, {
+            ...values,
+            'occupancy_grace_seconds':
+                (values['occupancy_grace_seconds'] ?? 300).round(),
+          });
       if (mounted)
         setState(
           () => notice = 'Saved settings version ${result['version'] ?? '—'}.',
@@ -485,7 +485,9 @@ class _BoundedSlider extends StatelessWidget {
           children: [
             Expanded(child: Text(label, style: const TextStyle(fontSize: 11))),
             Text(
-              value.toStringAsFixed(1),
+              keyName == 'occupancy_grace_seconds'
+                  ? '${value.round()}'
+                  : value.toStringAsFixed(1),
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11),
             ),
           ],
@@ -542,10 +544,24 @@ class _Panel extends StatelessWidget {
   );
 }
 
-Map<String, double> _numberSettings(Map<String, dynamic> raw) => {
-  for (final e in raw.entries)
-    if (e.value is num) e.key: (e.value as num).toDouble(),
-};
+Map<String, double> _numberSettings(Map<String, dynamic> raw) {
+  const defaults = <String, double>{
+    'temperature_c': 24,
+    'temperature_tolerance_c': 2,
+    'light_lux': 400,
+    'light_tolerance_lux': 100,
+    'gas_index_max': 65,
+    'noise_dbfs_max': -28,
+    'occupancy_grace_seconds': 300,
+  };
+  return {
+    for (final entry in defaults.entries)
+      entry.key: raw[entry.key] is num
+          ? (raw[entry.key] as num).toDouble()
+          : entry.value,
+  };
+}
+
 String _readable(dynamic value) => value == null
     ? '—'
     : value is DateTime

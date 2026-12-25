@@ -12,6 +12,7 @@
     "model_id": { "type": "string", "maxLength": 128 },
     "model_version": { "type": "string", "minLength": 1, "maxLength": 128 },
     "algorithm": { "type": "string", "maxLength": 80 },
+    "runtime": { "type": "string", "maxLength": 80 },
     "architecture": { "type": "string", "maxLength": 120 },
     "activation": { "enum": ["relu", "tanh", "identity"] },
     "deployable": { "type": "boolean" },
@@ -28,10 +29,33 @@
     "weights": { "type": "array", "items": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } } },
     "biases": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
     "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "artifact_file": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "artifact_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "output_encoding": { "enum": ["four_binary_logits", "dqn_q_values_lsb_fan"] },
+    "scaler": {
+      "type": "object",
+      "required": ["means", "stds", "clip_min", "clip_max"],
+      "properties": {
+        "means": { "$ref": "#/$defs/FeatureValues" },
+        "stds": { "$ref": "#/$defs/FeatureValues" },
+        "clip_min": { "$ref": "#/$defs/FeatureValues" },
+        "clip_max": { "$ref": "#/$defs/FeatureValues" },
+        "fixed_physical_range_scaling": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
     "golden_vectors_file": { "type": "string", "maxLength": 200 },
     "training_dataset_version": { "type": "string", "maxLength": 128 },
     "simulator_version": { "type": "string", "maxLength": 128 },
     "evaluation_report": { "type": "object" },
     "created_at": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "FeatureValues": {
+      "type": "array",
+      "minItems": 41,
+      "maxItems": 41,
+      "items": { "type": "number" }
+    }
   }
 }

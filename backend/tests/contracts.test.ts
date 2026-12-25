@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import eventFixture from "../../contracts/v1/fixtures/telemetry.simulated.json";
 import policyManifest from "../../contracts/v1/fixtures/policy.mock.json";
-import { ACTION_ORDER, EventSchema, PolicyManifestSchema } from "../lib/contracts";
+import { ACTION_ORDER, CommandSchema, EventSchema, MobileNoiseSampleSchema, PolicyManifestSchema, SettingsSchema } from "../lib/contracts";
 
 test("the action vector order remains the specification order", () => {
   assert.deepEqual(ACTION_ORDER, ["fan", "light", "window1", "window2"]);
@@ -26,4 +26,42 @@ test("event IDs cannot be replayed with a malformed action or extra envelope fie
   assert.equal(EventSchema.safeParse(invalidAction).success, false);
   const extraField = { ...eventFixture, claimed_room_id: "different-room" };
   assert.equal(EventSchema.safeParse(extraField).success, false);
+});
+
+test("final room profile settings omit humidity and validate occupancy grace", () => {
+  const settings = {
+    temperature_c: 24,
+    temperature_tolerance_c: 2,
+    light_lux: 400,
+    light_tolerance_lux: 100,
+    gas_index_max: 65,
+    noise_dbfs_max: -28,
+    occupancy_grace_seconds: 300,
+  };
+  assert.equal(SettingsSchema.safeParse(settings).success, true);
+  assert.equal(SettingsSchema.safeParse({ ...settings, humidity_pct: 50 }).success, false);
+  assert.equal(SettingsSchema.safeParse({ ...settings, occupancy_grace_seconds: 10 }).success, false);
+});
+
+test("manual command preserves four actions but refuses unavailable fan and light outputs", () => {
+  const command = {
+    command_id: "00000000-0000-4000-8000-000000000010",
+    type: "manual_action",
+    expires_at: "2026-12-25T18:00:00Z",
+    action: [0, 0, 1, 0],
+  };
+  assert.equal(CommandSchema.safeParse(command).success, true);
+  assert.equal(CommandSchema.safeParse({ ...command, action: [1, 0, 1, 0] }).success, false);
+  assert.equal(CommandSchema.safeParse({ ...command, action: [0, 1, 1, 0] }).success, false);
+});
+
+test("mobile noise endpoint contract carries only dBFS, timestamp, and source", () => {
+  const sample = {
+    sample_id: "00000000-0000-4000-8000-000000000011",
+    sampled_at: "2026-12-25T18:00:00Z",
+    dbfs: -36.5,
+    source: "mobile_microphone",
+  };
+  assert.equal(MobileNoiseSampleSchema.safeParse(sample).success, true);
+  assert.equal(MobileNoiseSampleSchema.safeParse({ ...sample, raw_audio: "blocked" }).success, false);
 });

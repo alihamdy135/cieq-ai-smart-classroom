@@ -99,7 +99,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     columns: const [
                       DataColumn(label: Text('TIME')),
                       DataColumn(label: Text('TEMP °C')),
-                      DataColumn(label: Text('RH %')),
                       DataColumn(label: Text('PRESSURE')),
                       DataColumn(label: Text('LIGHT LUX')),
                       DataColumn(label: Text('GAS INDEX')),
@@ -113,7 +112,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             cells: [
                               DataCell(Text(_dateTime(r.recordedAt))),
                               DataCell(Text(_fmt(r.temperatureC))),
-                              DataCell(Text(_fmt(r.humidityPct))),
                               DataCell(Text(_fmt(r.pressureHpa))),
                               DataCell(Text(_fmt(r.illuminanceLux))),
                               DataCell(Text(_fmt(r.gasIndex))),
@@ -177,7 +175,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         'observed_at_utc',
         'source',
         'temperature_c',
-        'humidity_pct',
         'pressure_hpa',
         'light_lux',
         'gas_index_relative',
@@ -187,7 +184,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         'score_pct',
         'score_coverage_pct',
         'thermal_pct',
-        'humidity_pct_score',
         'light_pct_score',
         'gas_pct',
         'noise_pct',
@@ -200,7 +196,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
           item.recordedAt?.toUtc().toIso8601String() ?? '',
           item.source,
           _csvNum(item.temperatureC),
-          _csvNum(item.humidityPct),
           _csvNum(item.pressureHpa),
           _csvNum(item.illuminanceLux),
           _csvNum(item.gasIndex),
@@ -210,7 +205,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
           _csvNum(item.scorePct),
           item.scoreCoveragePct.toString(),
           _csvNum(item.scoreDimensionsPct['thermal']),
-          _csvNum(item.scoreDimensionsPct['humidity']),
           _csvNum(item.scoreDimensionsPct['light']),
           _csvNum(item.scoreDimensionsPct['gas']),
           _csvNum(item.scoreDimensionsPct['noise']),
@@ -260,7 +254,6 @@ class _ReadingTile extends StatelessWidget {
           children:
               [
                     'Temp ${_fmt(reading.temperatureC)} °C',
-                    'RH ${_fmt(reading.humidityPct)}%',
                     'Pressure ${_fmt(reading.pressureHpa)} hPa',
                     'Light ${_fmt(reading.illuminanceLux)} lux',
                     'Gas ${_fmt(reading.gasIndex)}',

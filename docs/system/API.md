@@ -5,7 +5,7 @@ The API is a Next.js App Router application in `backend/`. Route handlers use th
 ## Authentication and authorization
 
 - Teacher and admin requests send a Firebase ID token in `Authorization: Bearer ...`. The backend verifies its issuer, audience, expiry and RS256 signature, then checks the server-side user record and room ACL. Admin-only model actions require the admin role.
-- The public guest app can call room endpoints without Firebase only for `room-001`; requests for every other room still require Firebase authentication and room ACL. It can read bounded sensor history, device status and approved model metadata, save versioned room settings, submit consent-bound feedback as an anonymous public-room actor, and request short-lived sync/shadow/safe-mode proposals. Anonymous manual fan/light/window requests are accepted only as proposal-only records and are excluded from the device poll, so they cannot actuate outputs. A signed-in teacher command still requires local Pi safety checks and supervised hardware commissioning. Admin and device routes remain separately authenticated. Public guest requests are rate-limited by a hash of the request address; the raw address is not stored.
+- The public app view may call `GET /api/v1/public/rooms/{roomId}/overview` without a Firebase token. It is limited to the room configured by `CIEQ_PUBLIC_ROOM_ID` (default `room-001`) and returns a small, sanitized, read-only sensor snapshot plus up to 24 observations from the last day. It excludes user identity, teacher feedback, commands, settings, device credentials, and actual output state. All write and admin routes remain authenticated.
 - Device requests use a separate bearer token. The server hashes it with SHA-256 and matches a scoped/revocable credential. `CIEQ_DEVICE_TOKEN_SHA256` is an optional single-device local/test hash; otherwise credentials are looked up in MongoDB. The raw token belongs only on the Pi.
 - The browser CORS allowlist is exact and comes from `APP_ORIGINS` or `APP_ORIGIN`. Do not use wildcard origins for credentialed application traffic.
 - No MongoDB URI, Firebase admin private key, or device token belongs in Flutter source or Git.
@@ -16,16 +16,17 @@ The API is a Next.js App Router application in `backend/`. Route handlers use th
 |---|---|---|
 | `GET /api/v1/health` | Public liveness | API process is alive |
 | `GET /api/v1/health?detailed=1` | Device or admin | Authenticated Mongo ping and readiness |
-| `GET /api/v1/public/rooms/{roomId}/overview` | Public, read-only | Sanitized latest telemetry and bounded recent sensor history for `room-001` |
+| `GET /api/v1/public/rooms/{roomId}/overview` | Public, read-only | Sanitized latest telemetry and bounded recent sensor history for the configured public room |
 | `GET /api/v1/rooms` | Teacher/admin | Rooms assigned to the signed-in user |
-| `GET /api/v1/rooms/{roomId}/latest` | Room ACL or room-001 guest | Latest event with stale indicator |
-| `GET /api/v1/rooms/{roomId}/history` | Room ACL or room-001 guest | Bounded time-filtered event page |
-| `GET, PUT /api/v1/rooms/{roomId}/settings` | Room ACL or room-001 guest | Read or version-check room preferences |
-| `GET /api/v1/rooms/{roomId}/status` | Room ACL or room-001 guest | Device heartbeat and acknowledged state |
-| `GET /api/v1/rooms/{roomId}/model` | Room ACL or room-001 guest | Latest approved model metadata, or explicit empty state |
-| `POST /api/v1/rooms/{roomId}/feedback` | Room ACL or room-001 guest | Consent-bound anonymous room feedback linked to an event for guests |
-| `POST /api/v1/rooms/{roomId}/commands` | Room ACL or room-001 guest | Guest mode/sync requests are limited to shadow/safe; manual outputs are saved proposal-only and never polled by the device |
-| `GET /api/v1/rooms/{roomId}/commands/{commandId}` | Room ACL or room-001 guest | Read command status and actual acknowledgement |
+| `GET /api/v1/rooms/{roomId}/latest` | Room ACL | Latest event with stale indicator |
+| `GET /api/v1/rooms/{roomId}/history` | Room ACL | Bounded time-filtered event page |
+| `GET, PUT /api/v1/rooms/{roomId}/settings` | Room ACL | Read or version-check room preferences |
+| `GET /api/v1/rooms/{roomId}/status` | Room ACL | Device heartbeat and acknowledged state |
+| `GET /api/v1/rooms/{roomId}/model` | Room ACL | Latest approved model metadata, or explicit empty state |
+| `POST /api/v1/rooms/{roomId}/feedback` | Room ACL | Consent-bound teacher feedback linked to an event |
+| `POST /api/v1/rooms/{roomId}/microphone` | Room ACL | Mobile microphone dBFS feature only; raw audio rejected/not accepted |
+| `POST /api/v1/rooms/{roomId}/commands` | Room ACL | Create expiring mode, manual-action or sync proposal |
+| `GET /api/v1/rooms/{roomId}/commands/{commandId}` | Room ACL | Read command status and actual acknowledgement |
 | `POST /api/v1/device/events/batch` | Device scope | Validate and idempotently ingest up to 100 events |
 | `GET /api/v1/device/config` | Device scope | Read accepted settings and version |
 | `GET /api/v1/device/commands` | Device scope | Poll bounded unexpired commands |
@@ -39,9 +40,11 @@ Routes and exact validation schemas should be checked against `backend/app/api/v
 
 ## Event and policy semantics
 
-Events have a UUID `event_id`, a UTC `observed_at`, source, room/device identity, and schema version. Device event routes derive room/device scope from the authenticated device credential rather than trusting a supplied room. Room routes enforce a teacher/admin ACL or the fixed public `room-001` scope. A unique `(device_id,event_id)` index protects replay. Identical replay is acknowledged as a duplicate; a different payload under the same ID is rejected as a conflict.
+Events have a UUID `event_id`, a UTC `observed_at`, source, room/device identity, and schema version. The server derives room/device scope from the authenticated credential rather than trusting a supplied room. A unique `(device_id,event_id)` index protects replay. Identical replay is acknowledged as a duplicate; a different payload under the same ID is rejected as a conflict.
 
-The `actual_action` vector is distinct from `proposed_action` and `allowed_action`; window values can be null when position is unknown. A command is not “applied” until the Pi reports an actual acknowledgement. Model staging/approval does not itself activate a policy on hardware.
+The `actual_action` vector is distinct from `policy_proposal`, `proposed_action`, and `allowed_action`; window values can be null when position is unknown. Servo acknowledgements store commanded angles separately and keep physical window states `unknown` in this configuration. A command is not acknowledged as applied until the Pi reports the result. The edge refuses auto mode and rejects fan/light action bits. Model staging/approval does not itself activate a policy on hardware.
+
+The mobile microphone request contains a sample UUID, UTC sample timestamp, dBFS level and `mobile_microphone` source. It is rate limited, room-authorized and idempotent by `(room_id, sample_id)`. The route does not accept PCM/audio bytes. Mobile measurement is device-relative dBFS and must not be displayed as calibrated dBA.
 
 ## Local setup and database
 

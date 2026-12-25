@@ -7,9 +7,8 @@ export const dynamic = "force-dynamic";
 
 const defaultSettings = {
   temperature_c: 24, temperature_tolerance_c: 2,
-  humidity_pct: 50, humidity_tolerance_pct: 10,
   light_lux: 400, light_tolerance_lux: 100,
-  gas_index_max: 65, noise_dbfs_max: -28,
+  gas_index_max: 65, noise_dbfs_max: -28, occupancy_grace_seconds: 300,
 };
 
 export async function GET(request: Request) {

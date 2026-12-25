@@ -31,8 +31,17 @@ class SQLiteStore:
         connection.execute("PRAGMA foreign_keys=ON")
         return connection
 
+    @contextmanager
+    def connection(self) -> Iterator[sqlite3.Connection]:
+        """Open and always close a read connection (sqlite's context manager does not close it)."""
+        db = self.connect()
+        try:
+            yield db
+        finally:
+            db.close()
+
     def _initialize(self) -> None:
-        with self.connect() as db:
+        with self.connection() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS schema_version(version INTEGER NOT NULL);
@@ -52,7 +61,7 @@ class SQLiteStore:
                 CREATE TABLE IF NOT EXISTS decisions(device_id TEXT NOT NULL, event_id TEXT NOT NULL, decision_json TEXT NOT NULL, PRIMARY KEY(device_id,event_id));
                 CREATE TABLE IF NOT EXISTS feedback_cache(room_id TEXT NOT NULL, feedback_id TEXT NOT NULL, payload_json TEXT NOT NULL, PRIMARY KEY(room_id,feedback_id));
                 CREATE TABLE IF NOT EXISTS settings(room_id TEXT PRIMARY KEY, version INTEGER NOT NULL, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS commands(command_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, expires_at TEXT NOT NULL, status TEXT NOT NULL, payload_json TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS commands(command_id TEXT PRIMARY KEY, room_id TEXT NOT NULL, expires_at TEXT NOT NULL, status TEXT NOT NULL, payload_json TEXT NOT NULL, ack_json TEXT);
                 CREATE TABLE IF NOT EXISTS sync_state(key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS model_registry(model_version TEXT PRIMARY KEY, approved INTEGER NOT NULL, sha256 TEXT NOT NULL, installed_at TEXT NOT NULL, path TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS device_health(device_id TEXT NOT NULL, event_id TEXT NOT NULL, payload_json TEXT NOT NULL, PRIMARY KEY(device_id,event_id));
@@ -60,6 +69,9 @@ class SQLiteStore:
             outbox_columns = {row[1] for row in db.execute("PRAGMA table_info(outbox)")}
             if "next_attempt_at" not in outbox_columns:
                 db.execute("ALTER TABLE outbox ADD COLUMN next_attempt_at TEXT")
+            command_columns = {row[1] for row in db.execute("PRAGMA table_info(commands)")}
+            if "ack_json" not in command_columns:
+                db.execute("ALTER TABLE commands ADD COLUMN ack_json TEXT")
             db.execute("UPDATE schema_version SET version=2")
 
     @contextmanager
@@ -98,13 +110,13 @@ class SQLiteStore:
     def pending(self, limit: int = 100) -> list[dict[str, Any]]:
         if not 1 <= limit <= 100:
             raise ValueError("batch limit must be from 1 to 100")
-        with self.connect() as db:
+        with self.connection() as db:
             now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
             rows = db.execute("SELECT e.payload_json FROM events e JOIN outbox o USING(device_id,event_id) WHERE e.acknowledged_at IS NULL AND o.quarantined=0 AND (o.next_attempt_at IS NULL OR o.next_attempt_at<=?) ORDER BY e.observed_at LIMIT ?", (now, limit)).fetchall()
             return [json.loads(row["payload_json"]) for row in rows]
 
     def pending_count(self) -> int:
-        with self.connect() as db:
+        with self.connection() as db:
             return int(db.execute("SELECT COUNT(*) FROM outbox o JOIN events e USING(device_id,event_id) WHERE e.acknowledged_at IS NULL AND o.quarantined=0").fetchone()[0])
 
     def acknowledge(self, accepted_ids: list[str], duplicate_ids: list[str]) -> None:
@@ -130,5 +142,50 @@ class SQLiteStore:
                 db.execute("UPDATE outbox SET attempts=?,next_attempt_at=?,last_error=?,quarantined=? WHERE event_id=?", (attempt, None if quarantine else next_attempt, error[:240] if error else None, int(quarantine), event_id))
 
     def integrity_check(self) -> str:
-        with self.connect() as db:
+        with self.connection() as db:
             return str(db.execute("PRAGMA integrity_check").fetchone()[0])
+
+    def remember_command(self, command: dict[str, Any], room_id: str) -> str:
+        command_id = command["command_id"]
+        payload = json.dumps(command, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        with self.transaction() as db:
+            prior = db.execute("SELECT status,payload_json FROM commands WHERE command_id=?", (command_id,)).fetchone()
+            if prior:
+                if prior["payload_json"] != payload:
+                    raise EventConflict("command_id already exists with a different payload")
+                return str(prior["status"])
+            db.execute("INSERT INTO commands(command_id,room_id,expires_at,status,payload_json) VALUES(?,?,?,?,?)", (command_id, room_id, command["expires_at"], "received", payload))
+            return "received"
+
+    def set_command_status(self, command_id: str, status: str, ack: dict[str, Any] | None = None) -> None:
+        encoded = json.dumps(ack, sort_keys=True, separators=(",", ":"), allow_nan=False) if ack is not None else None
+        with self.transaction() as db:
+            db.execute("UPDATE commands SET status=?,ack_json=COALESCE(?,ack_json) WHERE command_id=?", (status, encoded, command_id))
+
+    def pending_command_acks(self, limit: int = 25) -> list[tuple[str, dict[str, Any]]]:
+        with self.connection() as db:
+            rows = db.execute("SELECT command_id,ack_json FROM commands WHERE status='ack_pending' AND ack_json IS NOT NULL ORDER BY rowid LIMIT ?", (limit,)).fetchall()
+        return [(str(row["command_id"]), json.loads(row["ack_json"])) for row in rows]
+
+    def store_settings(self, room_id: str, version: int, payload: dict[str, Any]) -> bool:
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        with self.transaction() as db:
+            row = db.execute("SELECT version FROM settings WHERE room_id=?", (room_id,)).fetchone()
+            if row is not None and int(row["version"]) > version:
+                return False
+            db.execute("INSERT INTO settings(room_id,version,payload_json,updated_at) VALUES(?,?,?,?) ON CONFLICT(room_id) DO UPDATE SET version=excluded.version,payload_json=excluded.payload_json,updated_at=excluded.updated_at", (room_id, version, encoded, datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")))
+            return True
+
+    def get_settings(self, room_id: str) -> tuple[int, dict[str, Any]]:
+        with self.connection() as db:
+            row = db.execute("SELECT version,payload_json FROM settings WHERE room_id=?", (room_id,)).fetchone()
+        return (int(row["version"]), json.loads(row["payload_json"])) if row else (0, {})
+
+    def set_sync_state(self, key: str, value: str) -> None:
+        with self.transaction() as db:
+            db.execute("INSERT INTO sync_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+
+    def get_sync_state(self, key: str, default: str | None = None) -> str | None:
+        with self.connection() as db:
+            row = db.execute("SELECT value FROM sync_state WHERE key=?", (key,)).fetchone()
+        return str(row["value"]) if row else default
