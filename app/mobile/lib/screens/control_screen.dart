@@ -8,12 +8,14 @@ class ControlScreen extends StatefulWidget {
     required this.online,
     required this.mode,
     required this.isAdmin,
+    this.publicGuest = false,
     required this.busy,
     required this.notice,
     required this.onSend,
   });
   final bool online, busy;
   final bool isAdmin;
+  final bool publicGuest;
   final String mode;
   final String? notice;
   final Future<Map<String, dynamic>?> Function(Map<String, dynamic>) onSend;
@@ -123,8 +125,12 @@ class _ControlScreenState extends State<ControlScreen> {
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
-              children: ['shadow', 'manual', 'safe', if (widget.isAdmin) 'auto']
-                  .map(
+              children: [
+                'shadow',
+                if (!widget.publicGuest) 'manual',
+                'safe',
+                if (widget.isAdmin) 'auto',
+              ].map(
                     (value) => ChoiceChip(
                       label: Text(value.toUpperCase()),
                       selected: widget.mode == value,
@@ -167,7 +173,7 @@ class _ControlScreenState extends State<ControlScreen> {
                   style: const TextStyle(color: Colors.white38, fontSize: 10),
                 ),
                 value: action[i] == 1,
-                onChanged: widget.mode != 'manual' || widget.busy
+                onChanged: widget.publicGuest || widget.mode != 'manual' || widget.busy
                     ? null
                     : (value) => setState(() => action[i] = value ? 1 : 0),
               ),
@@ -175,7 +181,7 @@ class _ControlScreenState extends State<ControlScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: widget.busy ? null : _submit,
+                onPressed: widget.publicGuest || widget.busy ? null : _submit,
                 icon: widget.busy
                     ? const SizedBox(
                         width: 16,
@@ -195,6 +201,15 @@ class _ControlScreenState extends State<ControlScreen> {
           child: Text(
             commandState ?? widget.notice!,
             style: const TextStyle(fontSize: 11, color: Colors.white70),
+          ),
+        ),
+      ],
+      if (widget.publicGuest) ...[
+        const SizedBox(height: 12),
+        const _Panel(
+          child: Text(
+            'Room-001 guest access is active. Manual fan, light, and window commands remain disabled until supervised hardware commissioning.',
+            style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.5),
           ),
         ),
       ],
