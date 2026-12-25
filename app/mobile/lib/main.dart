@@ -12,20 +12,19 @@ import 'screens/dashboard_screen.dart';
 import 'screens/feature_screens.dart';
 import 'screens/history_screen.dart';
 import 'screens/login_screen.dart';
-import 'screens/public_dashboard_screen.dart';
 import 'services/api_client.dart';
 import 'theme/cieq_palette.dart';
 import 'widgets/cieq_charts.dart';
 
 const _runtimeMode = String.fromEnvironment('CIEQ_MODE', defaultValue: 'live');
-const _publicReadOnly = bool.fromEnvironment(
-  'CIEQ_PUBLIC_READ_ONLY',
-  defaultValue: false,
+const _publicGuest = bool.fromEnvironment(
+  'CIEQ_PUBLIC_GUEST',
+  defaultValue: bool.fromEnvironment('CIEQ_PUBLIC_READ_ONLY', defaultValue: false),
 );
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!_publicReadOnly) {
+  if (!_publicGuest) {
     try {
       final options = DefaultFirebaseOptions.currentPlatform;
       if (options.projectId.isNotEmpty && options.apiKey.isNotEmpty) {
@@ -93,7 +92,7 @@ class _AuthGate extends StatelessWidget {
   const _AuthGate();
   @override
   Widget build(BuildContext context) {
-    if (_publicReadOnly) return const PublicDashboardScreen();
+    if (_publicGuest) return const DashboardShell(publicGuest: true);
     if (_runtimeMode == 'mock') return const DashboardShell();
     if (Firebase.apps.isEmpty) return const _SetupBlocked();
     return StreamBuilder<User?>(
@@ -128,14 +127,15 @@ class _SetupBlocked extends StatelessWidget {
 }
 
 class DashboardShell extends StatefulWidget {
-  const DashboardShell({super.key});
+  const DashboardShell({super.key, this.publicGuest = false});
+  final bool publicGuest;
   @override
   State<DashboardShell> createState() => _DashboardShellState();
 }
 
 class _DashboardShellState extends State<DashboardShell>
     with WidgetsBindingObserver {
-  final ApiClient _api = ApiClient();
+  late final ApiClient _api;
   Timer? _timer;
   int _selected = 0;
   List<TelemetryReading> _history = [];
@@ -168,6 +168,7 @@ class _DashboardShellState extends State<DashboardShell>
   @override
   void initState() {
     super.initState();
+    _api = ApiClient(publicGuest: widget.publicGuest);
     WidgetsBinding.instance.addObserver(this);
     if (_mock) {
       _history = List.generate(24, TelemetryReading.simulatedDemo);
@@ -501,6 +502,7 @@ class _DashboardShellState extends State<DashboardShell>
           online: _online,
           mode: _device['mode']?.toString() ?? 'shadow',
           isAdmin: _api.role == 'admin',
+          publicGuest: widget.publicGuest,
           busy: _busyCommand,
           notice: _notice,
           onSend: _sendCommand,
@@ -603,7 +605,7 @@ class _DashboardShellState extends State<DashboardShell>
                     online: _online,
                     isDemo: _demo,
                     onRefresh: _mock ? null : _refresh,
-                    onSignOut: _mock
+                    onSignOut: _mock || widget.publicGuest
                         ? null
                         : () => FirebaseAuth.instance.signOut(),
                   ),
