@@ -10,7 +10,7 @@ export class ApiError extends Error {
 }
 
 export type DeviceIdentity = { deviceId: string; roomId: string };
-export type UserIdentity = { uid: string; role: "teacher" | "admin"; roomIds: string[] };
+export type UserIdentity = { uid: string; role: "teacher" | "admin"; roomIds: string[]; publicGuest: false };
 
 export function errorResponse(request: Request, error: unknown) {
   const requestId = randomUUID();
@@ -71,7 +71,9 @@ export async function requireRoomUser(request: Request, roomId: string, allowedR
   const rooms = Array.isArray(record?.room_ids) ? record.room_ids.filter((v): v is string => typeof v === "string") : [];
   if ((role !== "teacher" && role !== "admin") || !allowedRoles.includes(role)) throw new ApiError(403, "forbidden", "The account role does not allow this operation.");
   if (role !== "admin" && !rooms.includes(roomId)) throw new ApiError(403, "room_forbidden", "The account is not assigned to this room.");
-  return { uid: user.uid, role, roomIds: rooms };
+  // Room writes require a verified Firebase identity and room ACL. Anonymous
+  // public access is restricted to the separate read-only overview route.
+  return { uid: user.uid, role, roomIds: rooms, publicGuest: false };
 }
 
 export function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, message = "Request validation failed."): T {
