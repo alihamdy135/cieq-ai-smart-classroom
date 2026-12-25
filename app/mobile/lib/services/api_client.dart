@@ -5,15 +5,20 @@ import 'package:http/http.dart' as http;
 import '../models/telemetry.dart';
 
 class ApiClient {
-  ApiClient({http.Client? client}) : _client = client ?? http.Client();
+  ApiClient({http.Client? client, this.publicGuest = false})
+    : _client = client ?? http.Client();
   final http.Client _client;
+  final bool publicGuest;
   static const apiBase = String.fromEnvironment(
     'CIEQ_API_BASE_URL',
     defaultValue: 'http://127.0.0.1:3000/api',
   );
   String roomId = const String.fromEnvironment(
-    'CIEQ_ROOM_ID',
-    defaultValue: 'room-001',
+    'CIEQ_PUBLIC_ROOM_ID',
+    defaultValue: String.fromEnvironment(
+      'CIEQ_ROOM_ID',
+      defaultValue: 'room-001',
+    ),
   );
   String role = 'teacher';
 
@@ -25,6 +30,7 @@ class ApiClient {
   Future<Map<String, String>> _headers({bool json = false}) async {
     final headers = <String, String>{'Accept': 'application/json'};
     if (json) headers['Content-Type'] = 'application/json';
+    if (publicGuest) return headers;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null)
       throw StateError('Sign in with a teacher or admin account first.');
@@ -48,6 +54,7 @@ class ApiClient {
   }
 
   Future<List<String>> rooms() async {
+    if (publicGuest) return [roomId];
     final response = await _client
         .get(_uri('/v1/rooms'), headers: await _headers())
         .timeout(const Duration(seconds: 8));
