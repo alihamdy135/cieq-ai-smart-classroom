@@ -511,6 +511,7 @@ class _DashboardShellState extends State<DashboardShell>
         return FeedbackScreen(
           current: _current,
           online: _online,
+          publicGuest: widget.publicGuest,
           onSubmit: _sendFeedback,
         );
       case 5:
@@ -813,7 +814,7 @@ class _NavigationRail extends StatelessWidget {
         const Padding(
           padding: EdgeInsets.all(12),
           child: Text(
-            'Live values require an authenticated room and a device heartbeat.',
+            'Room-001 guest mode exposes scoped classroom data; physical commands remain supervised.',
             style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.4),
           ),
         ),
