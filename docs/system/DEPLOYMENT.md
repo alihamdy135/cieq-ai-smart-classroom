@@ -22,7 +22,7 @@ No current deployment URL or database write is verified by this implementation r
 
 ## Firebase Hosting and Android
 
-The public guest web app is built with `--dart-define=CIEQ_PUBLIC_GUEST=true`, `--dart-define=CIEQ_PUBLIC_ROOM_ID=room-001`, `--dart-define=CIEQ_MODE=live`, and the reviewed `CIEQ_API_BASE_URL`. It skips Firebase sign-in and uses room-001 only. Guests can view classroom data, save preferences, submit anonymous feedback, and request sync/shadow/safe mode. Manual fan, light, and window commands stay disabled until supervised hardware commissioning. Admin actions and all other rooms remain protected.
+The public guest web app is built with `--dart-define=CIEQ_PUBLIC_GUEST=true`, `--dart-define=CIEQ_PUBLIC_ROOM_ID=room-001`, `--dart-define=CIEQ_MODE=live`, and the reviewed `CIEQ_API_BASE_URL`. It skips Firebase sign-in and uses room-001 only. Guests can view classroom data, save preferences, submit anonymous feedback, and request sync/shadow/safe mode. Fan, light, and window requests are stored as proposal-only records and excluded from Pi polling; they cannot actuate hardware. Admin actions and all other rooms remain protected.
 
 Keep Vercel deployment protection route-safe: its setting applies to the whole deployment and cannot expose only one API path. The existing project-wide protection setting is unchanged; the assigned production domain is the entry point, while preview deployment URLs remain protected. After the room-001 API code is deployed, its guest handlers enforce the room scope in code and rate-limit public requests. Publish `app/mobile/build/web` through Firebase Hosting after the API deployment is ready. The workflow includes PR preview and gated main deployment.
 
