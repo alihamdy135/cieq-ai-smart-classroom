@@ -1,13 +1,13 @@
 # CIEQ-AI Smart Classroom
 
-CIEQ-AI is an offline-capable classroom environment monitoring and supervised control project. The Flutter app shows room telemetry and teacher feedback; a Next.js API authorizes room and device requests; a Raspberry Pi edge process records events locally and syncs them over HTTPS. Policy proposals are separate from acknowledged device state. The current laptop path is simulated. No Pi connection, physical sensor reading, actuator operation, cloud write, or deployment is claimed by this checkout.
+CIEQ-AI is an offline-capable classroom environment monitoring and supervised control project. The Flutter app shows room telemetry and teacher feedback; a Next.js API authorizes room and device requests; a Raspberry Pi edge process records events locally and syncs them over HTTPS. Policy proposals are separate from acknowledged device state. Firebase Hosting is live at [cieq-ai-smart-classroom.web.app](https://cieq-ai-smart-classroom.web.app). This worktree adds a public, read-only view for one configured room; its API route and updated web build still need deployment. The Vercel MongoDB URI is configured, but a database read/write has not yet been verified. No Pi connection, physical sensor reading, or actuator operation is claimed.
 
 The app uses the attached design’s charcoal surfaces with coral, cool blue, mint, and amber accents. All interface tokens live in `app/mobile/lib/theme/cieq_palette.dart`.
 
 ## Architecture and folders
 
 ```text
-app/mobile/       Flutter web and Android teacher/admin app
+app/mobile/       Flutter web and Android app, including public read-only viewer
 backend/          Next.js Node API, MongoDB access, Firebase and device auth
 contracts/v1/     JSON schemas, OpenAPI and simulated golden event fixture
 edge/             Python edge contract, safety arbiter, SQLite outbox and drivers
@@ -21,9 +21,7 @@ The shared action vector remains `[fan, light, window1, window2]`. The 41-featur
 
 ## Laptop prerequisites
 
-Version pins are in `.nvmrc`, `.flutter-version`, `backend/package.json`, `app/mobile/pubspec.yaml`, and `edge/requirements*.txt`. CI uses Node 24.20.0, Flutter 3.50.0 / Dart 3.10, and Python 3.11.11. The npm and Flutter lockfiles are committed; use `npm ci` for the API.
-
-The laptop probe recorded Fedora 44, Node 24.20.0, Python 3.14.10, Flutter 3.32.3 / Dart 3.8.1, and no reachable Pi SSH host. The installed Flutter SDK is older than the project pin, so the current full Flutter build evidence comes from the pinned GitHub Actions toolchain. No global SDK was changed.
+Version pins are in `.nvmrc`, `.flutter-version`, `backend/package.json`, `app/mobile/pubspec.yaml`, and `edge/requirements*.txt`. The intended CI versions are Node 24.20.0, Flutter 3.50.0 and Python 3.11.11. The project owner installed Flutter 3.50.0 / Dart 3.14.0 under `$HOME/develop/flutter-3.50.0` and restored Flutter dependencies. Firebase CLI 16.0.1 is installed under `$HOME/.local/share/firebase-cli` and authenticated to the CIEQ Firebase project.
 
 Copy `.env.example` to `backend/.env.local` for local API configuration. Keep real credentials in untracked environment files or an approved secret manager. `backend/.env.example` uses Firebase Auth Emulator settings, a local Mongo URL and placeholder salts. The mock UI needs no credentials.
 
@@ -51,7 +49,7 @@ Docker is optional; the local MongoDB container is defined in `compose.yaml` and
 ```bash
 docker compose up -d mongo
 cd backend
-npm ci
+npm install
 cp .env.example .env.local
 npm run db:migrate
 npm run dev
@@ -65,7 +63,7 @@ flutter pub get
 flutter run -d chrome --dart-define=CIEQ_MODE=mock
 ```
 
-The mock UI displays a `SIMULATED` badge and does not call the API or imply a device connection. For a Firebase Auth Emulator integration run, start the emulator with the local Firebase CLI and build with `--dart-define=CIEQ_AUTH_EMULATOR_HOST=127.0.0.1`; Firebase emulator tooling is not bundled in this worktree. API health checks are `GET /api/v1/health` (liveness) and authenticated `GET /api/v1/health?detailed=1` (database readiness).
+The mock UI displays a `SIMULATED` badge and does not call the API or imply a device connection. For a Firebase Auth Emulator integration run, start the emulator with the local Firebase CLI and build with `--dart-define=CIEQ_AUTH_EMULATOR_HOST=127.0.0.1`. To build the public viewer, use `--dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_READ_ONLY=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api`. It only requests sanitized telemetry; controls and teacher/admin features remain unavailable. API health checks are `GET /api/v1/health` (liveness) and authenticated `GET /api/v1/health?detailed=1` (database readiness).
 
 ## Checks
 
@@ -73,7 +71,7 @@ The mock UI displays a `SIMULATED` badge and does not call the API or imply a de
 python3 -m unittest discover -s edge/tests -v
 python3 -m compileall -q edge
 cd backend && npm run lint && npm test && npm run build
-cd app/mobile && flutter analyze --no-fatal-infos && flutter test && flutter build web --release
+cd app/mobile && flutter analyze && flutter test && flutter build web --release
 ```
 
 GitHub Actions runs backend, edge, Flutter web and Android checks. It also uploads an APK artifact. Firebase Hosting and Vercel deployment are separate from the local checks and require owner-configured credentials and approval. Current hardware and deployment evidence is recorded in `docs/system/`.
