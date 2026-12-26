@@ -1,0 +1,3 @@
+# The mock/runtime core uses only the Python standard library.
+# Raspberry Pi hardware libraries will be installed from the OS-supported
+# environment after the Pi OS release and armhf/armv7 status are verified.

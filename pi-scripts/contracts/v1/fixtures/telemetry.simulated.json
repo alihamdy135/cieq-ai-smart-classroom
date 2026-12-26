@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "device_id": "sim-device-001",
+  "room_id": "sim-room-001",
+  "event_id": "00000000-0000-4000-8000-000000000001",
+  "event_type": "telemetry",
+  "observed_at": "2026-12-24T18:00:00Z",
+  "clock_synced": true,
+  "source": "simulated",
+  "session_id": "00000000-0000-4000-8000-000000000002",
+  "payload": {
+    "observation": {
+      "temperature_c": 24.2,
+      "humidity_pct": 49.0,
+      "pressure_hpa": 1012.0,
+      "light_lux": 410.0,
+      "gas_index": null,
+      "gas_adc_voltage_v": null,
+      "noise_left_dbfs": -36.0,
+      "noise_right_dbfs": -39.0,
+      "motion_recent": true,
+      "occupancy_state": "occupied_recent_motion",
+      "quality": {
+        "temperature_c": "ok",
+        "humidity_pct": "ok",
+        "pressure_hpa": "ok",
+        "light_lux": "ok",
+        "gas_index": "missing",
+        "noise_left_dbfs": "ok",
+        "noise_right_dbfs": "ok",
+        "motion_recent": "ok"
+      }
+    },
+    "score_pct": null,
+    "score_coverage_pct": 0,
+    "actual_action": [0, 0, null, null],
+    "model_version": null,
+    "target_version": 1,
+    "mode": "shadow"
+  }
+}

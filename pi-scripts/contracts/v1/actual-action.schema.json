@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cieq-ai.invalid/contracts/v1/actual-action.schema.json",
+  "title": "CIEQ observed hardware action",
+  "description": "Acknowledged output state in frozen order [fan, light, window1, window2]. Null means no output acknowledgement or no window position feedback.",
+  "type": "array",
+  "prefixItems": [
+    { "type": ["integer", "null"], "enum": [0, 1, null] },
+    { "type": ["integer", "null"], "enum": [0, 1, null] },
+    { "type": ["integer", "null"], "enum": [0, 1, null] },
+    { "type": ["integer", "null"], "enum": [0, 1, null] }
+  ],
+  "items": false,
+  "minItems": 4,
+  "maxItems": 4
+}
