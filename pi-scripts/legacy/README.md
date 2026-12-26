@@ -1,0 +1,1 @@
+This standalone reconstruction is based on the original local PPO adapter shown in the Pi terminal conversation. It is not a byte-for-byte copy from the Pi. It requires original v1.0 weights and training-compatible observations. Do not use v1.1.0 model files with this adapter. No GPIO control.
