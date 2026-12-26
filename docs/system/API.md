@@ -5,7 +5,8 @@ The API is a Next.js App Router application in `backend/`. Route handlers use th
 ## Authentication and authorization
 
 - Teacher and admin requests send a Firebase ID token in `Authorization: Bearer ...`. The backend verifies its issuer, audience, expiry and RS256 signature, then checks the server-side user record and room ACL. Admin-only model actions require the admin role.
-- The public app view may call `GET /api/v1/public/rooms/{roomId}/overview` without a Firebase token. It is limited to the room configured by `CIEQ_PUBLIC_ROOM_ID` (default `room-001`) and returns a small, sanitized, read-only sensor snapshot plus up to 24 observations from the last day. It excludes user identity, teacher feedback, commands, settings, device credentials, and actual output state. All write and admin routes remain authenticated.
+- The public app may call `GET /api/v1/public/rooms/{roomId}/overview` without a Firebase token. It is limited to the room configured by `CIEQ_PUBLIC_ROOM_ID` (default `room-001`) and returns sanitized telemetry, recent history, heartbeat freshness, and acknowledged output state. The Flutter app caches this snapshot locally so the dashboard remains visible offline; cached values are labelled read-only and commands are disabled.
+- The public app may call `POST /api/v1/public/rooms/{roomId}/commands` for the configured public room only. It accepts expiring `manual_action` and non-automatic mode requests, rejects automatic mode, requires a device heartbeat within 90 seconds, and rate limits by client IP. This public route is explicitly room-scoped. The Pi still requires local supervised manual arming, verified actuator readiness, dwell/interlock checks, and a current command expiry before any output can execute. Preview deployment protection remains separate from this route contract.
 - Device requests use a separate bearer token. The server hashes it with SHA-256 and matches a scoped/revocable credential. `CIEQ_DEVICE_TOKEN_SHA256` is an optional single-device local/test hash; otherwise credentials are looked up in MongoDB. The raw token belongs only on the Pi.
 - The browser CORS allowlist is exact and comes from `APP_ORIGINS` or `APP_ORIGIN`. Do not use wildcard origins for credentialed application traffic.
 - No MongoDB URI, Firebase admin private key, or device token belongs in Flutter source or Git.
@@ -17,6 +18,7 @@ The API is a Next.js App Router application in `backend/`. Route handlers use th
 | `GET /api/v1/health` | Public liveness | API process is alive |
 | `GET /api/v1/health?detailed=1` | Device or admin | Authenticated Mongo ping and readiness |
 | `GET /api/v1/public/rooms/{roomId}/overview` | Public, read-only | Sanitized latest telemetry and bounded recent sensor history for the configured public room |
+| `POST /api/v1/public/rooms/{roomId}/commands` | Public, room-001 only | Create an online-only, expiring manual/safe/shadow command; automatic mode is rejected and Pi-side gates remain required |
 | `GET /api/v1/rooms` | Teacher/admin | Rooms assigned to the signed-in user |
 | `GET /api/v1/rooms/{roomId}/latest` | Room ACL | Latest event with stale indicator |
 | `GET /api/v1/rooms/{roomId}/history` | Room ACL | Bounded time-filtered event page |

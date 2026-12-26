@@ -27,6 +27,12 @@ class _ControlScreenState extends State<ControlScreen> {
   String? commandState;
 
   Future<void> _setMode(String value) async {
+    if (!widget.online) {
+      setState(
+        () => commandState = 'Pi is offline. Mode requests are disabled.',
+      );
+      return;
+    }
     final confirmed = await _confirm(
       'Change controller mode to $value? This does not directly switch a physical output.',
     );
@@ -49,6 +55,12 @@ class _ControlScreenState extends State<ControlScreen> {
   }
 
   Future<void> _submit() async {
+    if (!widget.online) {
+      setState(
+        () => commandState = 'Pi is offline. Actuator requests are disabled.',
+      );
+      return;
+    }
     if (widget.mode != 'manual') {
       setState(() => commandState = 'Switch to manual mode first.');
       return;
@@ -108,6 +120,22 @@ class _ControlScreenState extends State<ControlScreen> {
         style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
       ),
       const SizedBox(height: 16),
+      if (!widget.online)
+        const _Panel(
+          child: Row(
+            children: [
+              Icon(Icons.cloud_off_outlined, color: CieqPalette.amber),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Pi offline: control requests are disabled. Reconnect the Pi to send an expiring request.',
+                  style: TextStyle(color: Colors.white70, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (!widget.online) const SizedBox(height: 12),
       _Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,7 +152,9 @@ class _ControlScreenState extends State<ControlScreen> {
                     (value) => ChoiceChip(
                       label: Text(value.toUpperCase()),
                       selected: widget.mode == value,
-                      onSelected: widget.busy ? null : (_) => _setMode(value),
+                      onSelected: !widget.online || widget.busy
+                          ? null
+                          : (_) => _setMode(value),
                     ),
                   )
                   .toList(),
@@ -181,7 +211,8 @@ class _ControlScreenState extends State<ControlScreen> {
                   style: const TextStyle(color: Colors.white38, fontSize: 10),
                 ),
                 value: action[i] == 1,
-                onChanged: widget.mode != 'manual' || widget.busy
+                onChanged:
+                    !widget.online || widget.mode != 'manual' || widget.busy
                     ? null
                     : (value) => setState(() => action[i] = value ? 1 : 0),
               ),
@@ -189,7 +220,7 @@ class _ControlScreenState extends State<ControlScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: widget.busy ? null : _submit,
+                onPressed: !widget.online || widget.busy ? null : _submit,
                 icon: widget.busy
                     ? const SizedBox(
                         width: 16,

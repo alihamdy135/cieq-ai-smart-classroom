@@ -3,7 +3,7 @@
   "info": {
     "title": "CIEQ AI Smart Classroom API",
     "version": "1.0.0",
-    "description": "Room-scoped teacher API and separately authenticated Raspberry Pi device API."
+    "description": "Room-scoped teacher API, a configured public room-001 guest view/control API, and a separately authenticated Raspberry Pi device API."
   },
   "servers": [
     {
@@ -121,6 +121,80 @@
           },
           "401": {
             "description": "Detailed readiness requires auth"
+          }
+        }
+      }
+    },
+    "/public/rooms/{roomId}/overview": {
+      "get": {
+        "operationId": "getPublicRoomOverview",
+        "summary": "Sanitized telemetry and device freshness for the configured public room",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Room telemetry, bounded recent history, and Pi online state"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/public/rooms/{roomId}/commands": {
+      "post": {
+        "operationId": "createPublicRoomCommand",
+        "summary": "Create an expiring manual/safe/shadow request for the configured public room only",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": ["command_id", "type", "mode", "expires_at"],
+                    "properties": {
+                      "command_id": {"type": "string", "format": "uuid"},
+                      "type": {"const": "set_mode"},
+                      "mode": {"enum": ["shadow", "manual", "safe"]},
+                      "expires_at": {"type": "string", "format": "date-time"}
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": ["command_id", "type", "action", "expires_at"],
+                    "properties": {
+                      "command_id": {"type": "string", "format": "uuid"},
+                      "type": {"const": "manual_action"},
+                      "action": {"$ref": "#/components/schemas/Action"},
+                      "expires_at": {"type": "string", "format": "date-time"}
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Command queued for Pi acknowledgement; physical execution is not implied"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
           }
         }
       }

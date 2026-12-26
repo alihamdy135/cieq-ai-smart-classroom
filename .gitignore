@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 !**/.env.example
+.cieq-device-token
 .firebase/
 .vercel/
 node_modules/

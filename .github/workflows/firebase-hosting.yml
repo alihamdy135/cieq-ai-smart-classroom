@@ -59,7 +59,7 @@ jobs:
           test -n "$CIEQ_FIREBASE_SENDER_ID"
           test -n "$CIEQ_FIREBASE_AUTH_DOMAIN"
           test -n "$CIEQ_FIREBASE_STORAGE_BUCKET"
-          flutter build web --release --dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_API_BASE_URL="$CIEQ_API_BASE_URL" --dart-define=CIEQ_FIREBASE_PROJECT_ID="$CIEQ_FIREBASE_PROJECT_ID" --dart-define=CIEQ_FIREBASE_API_KEY="$CIEQ_FIREBASE_API_KEY" --dart-define=CIEQ_FIREBASE_APP_ID="$CIEQ_FIREBASE_APP_ID" --dart-define=CIEQ_FIREBASE_SENDER_ID="$CIEQ_FIREBASE_SENDER_ID" --dart-define=CIEQ_FIREBASE_AUTH_DOMAIN="$CIEQ_FIREBASE_AUTH_DOMAIN" --dart-define=CIEQ_FIREBASE_STORAGE_BUCKET="$CIEQ_FIREBASE_STORAGE_BUCKET"
+          flutter build web --release --dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_API_BASE_URL="$CIEQ_API_BASE_URL" --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_FIREBASE_PROJECT_ID="$CIEQ_FIREBASE_PROJECT_ID" --dart-define=CIEQ_FIREBASE_API_KEY="$CIEQ_FIREBASE_API_KEY" --dart-define=CIEQ_FIREBASE_APP_ID="$CIEQ_FIREBASE_APP_ID" --dart-define=CIEQ_FIREBASE_SENDER_ID="$CIEQ_FIREBASE_SENDER_ID" --dart-define=CIEQ_FIREBASE_AUTH_DOMAIN="$CIEQ_FIREBASE_AUTH_DOMAIN" --dart-define=CIEQ_FIREBASE_STORAGE_BUCKET="$CIEQ_FIREBASE_STORAGE_BUCKET"
         working-directory: app/mobile
         env:
           CIEQ_API_BASE_URL: ${{ vars.CIEQ_PREVIEW_API_BASE_URL }}
@@ -98,7 +98,7 @@ jobs:
           test -n "$CIEQ_FIREBASE_SENDER_ID"
           test -n "$CIEQ_FIREBASE_AUTH_DOMAIN"
           test -n "$CIEQ_FIREBASE_STORAGE_BUCKET"
-          flutter build web --release --dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_API_BASE_URL="$CIEQ_API_BASE_URL" --dart-define=CIEQ_FIREBASE_PROJECT_ID="$CIEQ_FIREBASE_PROJECT_ID" --dart-define=CIEQ_FIREBASE_API_KEY="$CIEQ_FIREBASE_API_KEY" --dart-define=CIEQ_FIREBASE_APP_ID="$CIEQ_FIREBASE_APP_ID" --dart-define=CIEQ_FIREBASE_SENDER_ID="$CIEQ_FIREBASE_SENDER_ID" --dart-define=CIEQ_FIREBASE_AUTH_DOMAIN="$CIEQ_FIREBASE_AUTH_DOMAIN" --dart-define=CIEQ_FIREBASE_STORAGE_BUCKET="$CIEQ_FIREBASE_STORAGE_BUCKET"
+          flutter build web --release --dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_API_BASE_URL="$CIEQ_API_BASE_URL" --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_FIREBASE_PROJECT_ID="$CIEQ_FIREBASE_PROJECT_ID" --dart-define=CIEQ_FIREBASE_API_KEY="$CIEQ_FIREBASE_API_KEY" --dart-define=CIEQ_FIREBASE_APP_ID="$CIEQ_FIREBASE_APP_ID" --dart-define=CIEQ_FIREBASE_SENDER_ID="$CIEQ_FIREBASE_SENDER_ID" --dart-define=CIEQ_FIREBASE_AUTH_DOMAIN="$CIEQ_FIREBASE_AUTH_DOMAIN" --dart-define=CIEQ_FIREBASE_STORAGE_BUCKET="$CIEQ_FIREBASE_STORAGE_BUCKET"
         working-directory: app/mobile
         env:
           CIEQ_API_BASE_URL: ${{ vars.CIEQ_API_BASE_URL }}

@@ -128,8 +128,8 @@ class DashboardScreen extends StatelessWidget {
               label: isDemo
                   ? 'SIMULATED'
                   : online
-                  ? 'CONNECTED'
-                  : 'OFFLINE / CACHED',
+                  ? 'PI ONLINE'
+                  : 'PI OFFLINE · READ ONLY',
               good: online && !isDemo,
             ),
           ],
@@ -145,10 +145,21 @@ class DashboardScreen extends StatelessWidget {
                 'Fixture readings are simulated. They are not live classroom measurements.',
             icon: Icons.science_outlined,
           ),
-        if (!isDemo && !online)
+        if (!isDemo &&
+            !online &&
+            (current.recordedAt != null || readings.isNotEmpty))
           const _Notice(
             text:
-                'Showing the last locally cached reading. No new device data has been confirmed.',
+                'Pi is offline. The displayed readings are cached and read-only; control requests are disabled.',
+            icon: Icons.cloud_off_outlined,
+          ),
+        if (!isDemo &&
+            !online &&
+            current.recordedAt == null &&
+            readings.isEmpty)
+          const _Notice(
+            text:
+                'Pi is offline and no readings are cached on this device yet. The classroom dashboard stays available while it reconnects.',
             icon: Icons.cloud_off_outlined,
           ),
         if (!isDemo && current.stale && online)
@@ -752,7 +763,11 @@ List<String> _alerts(
       'Relative MQ-135 gas index needs calibration; this is not a CO₂ reading.',
     );
   }
-  if (!isDemo && (!online || _piHeartbeatIsStale(device['last_seen_at']))) {
+  if (!isDemo &&
+      (!online ||
+          _piHeartbeatIsStale(
+            device['last_contact_at'] ?? device['last_seen_at'],
+          ))) {
     alerts.add(
       'Raspberry Pi is offline or its heartbeat is over two minutes old; cached readings may be stale.',
     );

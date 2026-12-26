@@ -18,14 +18,14 @@ import 'theme/cieq_palette.dart';
 import 'widgets/cieq_charts.dart';
 
 const _runtimeMode = String.fromEnvironment('CIEQ_MODE', defaultValue: 'live');
-const _publicReadOnly = bool.fromEnvironment(
-  'CIEQ_PUBLIC_READ_ONLY',
-  defaultValue: false,
+const _publicGuest = bool.fromEnvironment(
+  'CIEQ_PUBLIC_GUEST',
+  defaultValue: bool.fromEnvironment('CIEQ_PUBLIC_READ_ONLY'),
 );
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!_publicReadOnly) {
+  if (!_publicGuest) {
     try {
       final options = DefaultFirebaseOptions.currentPlatform;
       if (options.projectId.isNotEmpty && options.apiKey.isNotEmpty) {
@@ -93,7 +93,7 @@ class _AuthGate extends StatelessWidget {
   const _AuthGate();
   @override
   Widget build(BuildContext context) {
-    if (_publicReadOnly) return const PublicDashboardScreen();
+    if (_publicGuest) return const PublicDashboardScreen();
     if (_runtimeMode == 'mock') return const DashboardShell();
     if (Firebase.apps.isEmpty) return const _SetupBlocked();
     return StreamBuilder<User?>(
