@@ -1,0 +1,15 @@
+[
+  "temperature_scaled", "pressure_scaled", "humidity_scaled", "illuminance_scaled",
+  "gas_index_scaled", "noise_left_dbfs_scaled", "noise_right_dbfs_scaled",
+  "motion_history_scaled", "hour_sin", "hour_cos", "day_sin", "day_cos",
+  "target_temperature_scaled", "temperature_tolerance_scaled",
+  "target_humidity_scaled", "humidity_tolerance_scaled",
+  "target_illuminance_scaled", "illuminance_tolerance_scaled",
+  "target_gas_max_scaled", "target_noise_max_scaled",
+  "previous_fan", "previous_light", "previous_window1", "previous_window2",
+  "valid_temperature", "valid_pressure", "valid_humidity", "valid_illuminance",
+  "valid_gas", "valid_noise_left", "valid_noise_right", "valid_motion",
+  "available_fan", "available_light", "available_window1", "available_window2",
+  "fan_dwell_scaled", "light_dwell_scaled", "window1_dwell_scaled", "window2_dwell_scaled",
+  "manual_override_active"
+]

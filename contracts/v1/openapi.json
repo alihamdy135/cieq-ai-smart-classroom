@@ -1,0 +1,749 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CIEQ AI Smart Classroom API",
+    "version": "1.0.0",
+    "description": "Room-scoped teacher API, a configured public room-001 guest view/control API, and a separately authenticated Raspberry Pi device API."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "firebaseBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Firebase ID token"
+      },
+      "deviceBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Revocable device token"
+      }
+    },
+    "schemas": {
+      "Action": {
+        "$ref": "./action.schema.json"
+      },
+      "Observation": {
+        "$ref": "./observation.schema.json"
+      },
+      "Event": {
+        "$ref": "./event.schema.json"
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "request_id"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "request_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        }
+      },
+      "ActualAction": {
+        "$ref": "./actual-action.schema.json"
+      },
+      "MobileNoiseSample": {
+        "$ref": "./mobile-noise.schema.json"
+      }
+    },
+    "parameters": {
+      "RoomId": {
+        "name": "roomId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "CommandId": {
+        "name": "commandId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Authentication required"
+      },
+      "Forbidden": {
+        "description": "Room or role access denied"
+      },
+      "TooLarge": {
+        "description": "Request body too large"
+      },
+      "Conflict": {
+        "description": "Version/idempotency conflict"
+      },
+      "Invalid": {
+        "description": "Invalid request"
+      },
+      "NotFound": {
+        "description": "Resource not found"
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Minimal liveness; use detailed=1 for authenticated readiness",
+        "responses": {
+          "200": {
+            "description": "Service is alive"
+          },
+          "401": {
+            "description": "Detailed readiness requires auth"
+          }
+        }
+      }
+    },
+    "/public/rooms/{roomId}/overview": {
+      "get": {
+        "operationId": "getPublicRoomOverview",
+        "summary": "Sanitized telemetry and device freshness for the configured public room",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Room telemetry, bounded recent history, and Pi online state"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/public/rooms/{roomId}/commands": {
+      "post": {
+        "operationId": "createPublicRoomCommand",
+        "summary": "Create an expiring manual/safe/shadow request for the configured public room only",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": ["command_id", "type", "mode", "expires_at"],
+                    "properties": {
+                      "command_id": {"type": "string", "format": "uuid"},
+                      "type": {"const": "set_mode"},
+                      "mode": {"enum": ["shadow", "manual", "safe"]},
+                      "expires_at": {"type": "string", "format": "date-time"}
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": ["command_id", "type", "action", "expires_at"],
+                    "properties": {
+                      "command_id": {"type": "string", "format": "uuid"},
+                      "type": {"const": "manual_action"},
+                      "action": {"$ref": "#/components/schemas/Action"},
+                      "expires_at": {"type": "string", "format": "date-time"}
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Command queued for Pi acknowledgement; physical execution is not implied"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/device/events/batch": {
+      "post": {
+        "operationId": "ingestDeviceEvents",
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "events"
+                ],
+                "properties": {
+                  "events": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "$ref": "#/components/schemas/Event"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Per-event durable ACK"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/device/config": {
+      "get": {
+        "operationId": "getDeviceConfig",
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versioned settings and approved model metadata"
+          }
+        }
+      }
+    },
+    "/device/commands": {
+      "get": {
+        "operationId": "pollDeviceCommands",
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped, nonexpired command requests"
+          }
+        }
+      }
+    },
+    "/device/commands/{commandId}/ack": {
+      "post": {
+        "operationId": "ackDeviceCommand",
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CommandId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Actual applied/rejected result"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/device/model/manifest": {
+      "get": {
+        "operationId": "getApprovedModelManifest",
+        "security": [
+          {
+            "deviceBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approved manifest and trusted artifact reference or null"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/latest": {
+      "get": {
+        "operationId": "getLatestRoomEvent",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest telemetry, provenance and stale status"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/history": {
+      "get": {
+        "operationId": "getRoomHistory",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded telemetry page and cursor"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/feedback": {
+      "post": {
+        "operationId": "submitTeacherFeedback",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Feedback accepted and context captured"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/microphone": {
+      "post": {
+        "operationId": "submitMobileNoiseFeature",
+        "description": "Accepts a single mobile microphone dBFS feature; raw audio is never accepted or stored.",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobileNoiseSample"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Noise feature stored for the authorized room"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/settings": {
+      "get": {
+        "operationId": "getRoomSettings",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current versioned room preferences"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateRoomSettings",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Settings saved at next version"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/commands": {
+      "post": {
+        "operationId": "createRoomCommand",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Command pending Pi acknowledgement"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/commands/{commandId}": {
+      "get": {
+        "operationId": "getRoomCommand",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          },
+          {
+            "$ref": "#/components/parameters/CommandId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Command status and actual result"
+          }
+        }
+      }
+    },
+    "/admin/training-export": {
+      "get": {
+        "operationId": "getTrainingExport",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded, pseudonymized physical telemetry export"
+          },
+          "503": {
+            "description": "Export pseudonym salt is not configured"
+          }
+        }
+      }
+    },
+    "/admin/models": {
+      "post": {
+        "operationId": "stageModel",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Model staged; explicit approval still required"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        }
+      }
+    },
+    "/admin/models/{modelVersion}/approve": {
+      "post": {
+        "operationId": "approveModel",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "modelVersion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Metadata approved; local Pi checks remain required"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/rooms": {
+      "get": {
+        "operationId": "listAuthorizedRooms",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "summary": "List only rooms assigned to the authenticated teacher or administrator",
+        "responses": {
+          "200": {
+            "description": "Authorized room identifiers"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/status": {
+      "get": {
+        "operationId": "getDeviceStatus",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Device heartbeat, queue count, mode and actual acknowledgement state"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/model": {
+      "get": {
+        "operationId": "getApprovedModel",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only approved model manifest and parity metadata or no_approved_model"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/notifications": {
+      "get": {
+        "operationId": "listRoomNotifications",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "high_temperature",
+                "poor_air_quality",
+                "excessive_noise",
+                "sensor_failure",
+                "safety_blocked"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "resolved"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded room-scoped notification event page"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The authenticated user is not assigned to this room"
+          }
+        }
+      }
+    }
+  }
+}

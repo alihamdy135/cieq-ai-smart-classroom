@@ -1,4 +1,4 @@
-import { createPublicKey, timingSafeEqual, verify } from "node:crypto";
+import { createPublicKey, verify } from "node:crypto";
 
 type FirebaseClaims = {
   sub?: string;
@@ -44,7 +44,6 @@ async function verifyFirebaseIdToken(token: string, projectId: string): Promise<
   try {
     const header = decodeJson<FirebaseHeader>(encodedHeader);
     const claims = decodeJson<FirebaseClaims>(encodedClaims);
-    if (header.alg !== "RS256" || !header.kid) return null;
 
     const now = Math.floor(Date.now() / 1000);
     if (
@@ -59,6 +58,15 @@ async function verifyFirebaseIdToken(token: string, projectId: string): Promise<
       claims.iat > now + 300 ||
       claims.auth_time > now + 300
     ) return null;
+
+    if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+      // Emulator tokens are unsigned by design; this branch is enabled only
+      // against the configured local/test emulator endpoint.
+      if (header.alg !== "none" && header.alg !== "RS256") return null;
+      return { uid: claims.sub };
+    }
+
+    if (header.alg !== "RS256" || !header.kid) return null;
 
     const certs = await getFirebaseCertificates();
     const certificate = certs[header.kid];
@@ -82,11 +90,3 @@ export async function requireFirebaseUser(request: Request): Promise<FirebaseUse
   return verifyFirebaseIdToken(token, projectId);
 }
 
-export function hasDeviceKey(request: Request) {
-  const expected = process.env.DEVICE_API_KEY;
-  const provided = request.headers.get("x-device-key");
-  if (!expected || !provided) return false;
-  const expectedBytes = Buffer.from(expected);
-  const providedBytes = Buffer.from(provided);
-  return expectedBytes.length === providedBytes.length && timingSafeEqual(expectedBytes, providedBytes);
-}
