@@ -7,7 +7,7 @@ on:
       - "firebase.json"
       - ".github/workflows/firebase-hosting.yml"
   push:
-    branches: [main]
+    branches: [main, feat/app-edge-cloud]
     paths:
       - "app/mobile/**"
       - "firebase.json"
@@ -77,7 +77,7 @@ jobs:
           channelId: pr-${{ github.event.number }}
 
   production:
-    if: vars.CIEQ_FIREBASE_PRODUCTION_APPROVED == 'true' && vars.CIEQ_API_BASE_URL != '' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')
+    if: vars.CIEQ_FIREBASE_PRODUCTION_APPROVED == 'true' && vars.CIEQ_API_BASE_URL != '' && ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/app-edge-cloud')) || github.event_name == 'workflow_dispatch')
     needs: build
     runs-on: ubuntu-latest
     environment: firebase-production
