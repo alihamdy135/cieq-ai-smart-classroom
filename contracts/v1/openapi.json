@@ -3,7 +3,7 @@
   "info": {
     "title": "CIEQ AI Smart Classroom API",
     "version": "1.0.0",
-    "description": "Room-scoped teacher API, a configured public room-001 guest view/control API, and a separately authenticated Raspberry Pi device API."
+    "description": "Room-scoped teacher read API, a room-001 public read-only overview, and separately authenticated Raspberry Pi device API."
   },
   "servers": [
     {
@@ -66,6 +66,34 @@
       },
       "MobileNoiseSample": {
         "$ref": "./mobile-noise.schema.json"
+      },
+      "TeacherMessage": {
+        "type": "object",
+        "required": [
+          "message_id",
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "message",
+              "feedback",
+              "status_update"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "additionalProperties": false
       }
     },
     "parameters": {
@@ -128,7 +156,7 @@
     "/public/rooms/{roomId}/overview": {
       "get": {
         "operationId": "getPublicRoomOverview",
-        "summary": "Sanitized telemetry and device freshness for the configured public room",
+        "summary": "Sanitized read-only telemetry, recent history, notifications, and device freshness for the configured public room",
         "parameters": [
           {
             "$ref": "#/components/parameters/RoomId"
@@ -136,65 +164,10 @@
         ],
         "responses": {
           "200": {
-            "description": "Room telemetry, bounded recent history, and Pi online state"
+            "description": "Room telemetry, bounded recent history, notifications, Pi online state, and reported output state"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          }
-        }
-      }
-    },
-    "/public/rooms/{roomId}/commands": {
-      "post": {
-        "operationId": "createPublicRoomCommand",
-        "summary": "Create an expiring manual/safe/shadow request for the configured public room only",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/RoomId"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "required": ["command_id", "type", "mode", "expires_at"],
-                    "properties": {
-                      "command_id": {"type": "string", "format": "uuid"},
-                      "type": {"const": "set_mode"},
-                      "mode": {"enum": ["shadow", "manual", "safe"]},
-                      "expires_at": {"type": "string", "format": "date-time"}
-                    },
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "required": ["command_id", "type", "action", "expires_at"],
-                    "properties": {
-                      "command_id": {"type": "string", "format": "uuid"},
-                      "type": {"const": "manual_action"},
-                      "action": {"$ref": "#/components/schemas/Action"},
-                      "expires_at": {"type": "string", "format": "date-time"}
-                    },
-                    "additionalProperties": false
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Command queued for Pi acknowledgement; physical execution is not implied"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "422": {
-            "$ref": "#/components/responses/Invalid"
           }
         }
       }
@@ -741,6 +714,88 @@
           },
           "403": {
             "description": "The authenticated user is not assigned to this room"
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/messages": {
+      "get": {
+        "operationId": "listTeacherMessages",
+        "summary": "List recent teacher messages for an authorized room",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent room messages"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "operationId": "submitTeacherMessage",
+        "summary": "Store a teacher message; the message does not create a device command",
+        "security": [
+          {
+            "firebaseBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RoomId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeacherMessage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Message stored"
+          },
+          "200": {
+            "description": "Idempotent duplicate message"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
           }
         }
       }

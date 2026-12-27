@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.20.0
-      - run: npm ci --ignore-scripts
+      - run: npm install --ignore-scripts
       - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm test
@@ -64,9 +64,9 @@ jobs:
         working-directory: app/mobile
       - run: flutter build web --release --dart-define=CIEQ_MODE=mock
         working-directory: app/mobile
-      - run: flutter build web --release --dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001
+      - run: flutter build web --release --dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api
         working-directory: app/mobile
-      - run: flutter build apk --release --dart-define=CIEQ_MODE=mock
+      - run: flutter build apk --release --dart-define=CIEQ_MODE=live --dart-define=CIEQ_PUBLIC_GUEST=true --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api
         working-directory: app/mobile
       - uses: actions/upload-artifact@v4
         with:

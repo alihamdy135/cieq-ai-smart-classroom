@@ -39,7 +39,7 @@ curl --fail --silent --show-error https://cieq-ai-backend.vercel.app/api/v1/heal
 
 If the connection profile name differs from `Shepl`, inspect it and use the actual name. `--ask` prompts for the Wi-Fi password; do not paste it in the shell command or record it in logs, screenshots, `.env`, or Git. After one authentication failure, stop and confirm the password with the owner before trying again. Reboot only while Ethernet/console remains available, then verify autoconnect, address, gateway, DNS and HTTPS again. Check offline queueing by disconnecting only internet access while preserving local access.
 
-## 3. Enable I2C and inspect microphone support
+## 3. Enable I2C and check the ADS1115 sound input
 
 Before changing overlays, inspect the installed OS documentation and actual cards:
 
@@ -52,7 +52,7 @@ aplay -l
 
 Reboot if I2C was newly enabled, then run `i2cdetect -y 1`. Confirm expected addresses `0x76` (BMP280), `0x23` (BH1750) and `0x48` (ADS1115). Check board voltage compatibility before scanning a bus with connected devices.
 
-The Pi microphone source can be ALSA/I2S, USB or another ALSA capture device. Use an I2S overlay only when the installed overlay README and the microphone board/channel wiring identify the supported option. Do not assume `dtparam=i2s=on` creates an ALSA capture device. Verify the actual device with a bounded `arecord` capture that discards data, then `cieq test-sensor microphone --physical`. The application stores only dBFS features; it never stores or uploads PCM. dBFS is not calibrated dBA.
+The final profile in the attached brief uses an analog sound module connected to ADS1115 A1. The existing runtime reports a relative 0–100 index from 0.14–3.8 V only after the external divider ratio is verified. It does not record PCM or claim calibrated dBA. If the physical installation instead uses an INMP441/I2S microphone, this analog A1 path does not verify it; the installed Pi overlay and ALSA capture path need separate commissioning before changing the driver profile.
 
 ## 4. Install edge dependencies
 
@@ -77,7 +77,7 @@ sudo install -o root -g cieq-edge -m 0640 edge/config/hardware.example.json /etc
 sudo install -o root -g root -m 0600 /dev/null /etc/cieq/edge.env
 ```
 
-Fill `/etc/cieq/hardware.json` only with values verified on this hardware. Specifically measure and record the ADS1115 divider ratio, safe input ceiling, MQ baseline/span, microphone capture device/channels, servo pulse widths, closed/open angles and separately powered rail verification. The checked-in example intentionally leaves these unknown. The edge env file must hold the HTTPS API base, room/device ID, raw device token and local SQLite path; keep it root-owned and never commit it. Use a scoped/revocable device credential.
+Fill `/etc/cieq/hardware.json` only with values verified on this hardware. Measure and record separate ADS1115 A0/A1 divider ratios and input ceilings, MQ direction and range calibration, sound module range, relay 3.3 V compatibility/polarity, relay and servo supplies, and safe servo pulse widths/angles. The checked-in example intentionally leaves these unknown. The edge env file must hold the HTTPS API base, room/device ID, raw device token and local SQLite path; keep it root-owned and never commit it. Use a scoped/revocable device credential.
 
 ## 5. Read-only sensor checks and 5/10/60/45-second service
 
@@ -96,17 +96,17 @@ export CIEQ_PHYSICAL_SENSORS=1
 /home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor ads1115 --physical
 /home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor mq135 --physical
 /home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor pir --physical
-/home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor microphone --physical
+/home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq test-sensor sound --physical
 /home/new/cieq-ai-smart-classroom/.venv/bin/python -m edge.cieq sample
 ```
 
-`bmp280` reports temperature and pressure separately. `mq135` cannot pass relative-index calibration until the divider and baseline/span are verified. PIR CLI output shows the instantaneous input only as a diagnostic; the runtime uses motion history and grace. The combined sample writes one local event/outbox entry and reports whether its source is physical.
+`bmp280` reports temperature and pressure separately. `mq135` cannot pass relative-index calibration until the divider and direction calibration are verified. `sound` cannot pass until its A1 divider is verified. PIR CLI output shows the instantaneous input only as a diagnostic; the runtime uses motion history and grace. The combined sample writes one local event/outbox entry and reports whether its source is physical.
 
 The service example is `edge/systemd/cieq-edge.service.example`; it starts with mock defaults. Only after successful read-only tests should the Pi operator install a local service override that sets `CIEQ_MODE=physical` and `CIEQ_PHYSICAL_SENSORS=1`. Keep output enable and local manual arming unset. The configured loops are 5-second sensor acquisition, 10-second event storage, 60-second shadow inference/proposal, and 45-second sync/config/command polling.
 
 ## 6. Relay and servo power checks, then supervised unloaded tests
 
-Before testing any output, inspect `vcgencmd get_throttled`; active undervoltage blocks driver initialization. Investigate historical undervoltage. Verify that each relay board accepts 3.3 V GPIO signals, identify active-high/active-low polarity with loads disconnected, verify the fan and LED external supply ratings and relay contact ratings, and confirm relays remain inactive at boot. Keep fan, strip and servo loads on correctly rated separate supplies. Verify the local power disconnect.
+The current pins from the attached brief are fan relay BCM22 (physical 15), LED relay BCM27 (physical 13), servo 1 BCM12 (physical 32), and servo 2 BCM16 (physical 36). Verify each against the physical wiring before running anything. Before testing any output, inspect `vcgencmd get_throttled`; active undervoltage blocks driver initialization. Investigate historical undervoltage. Verify that each relay board accepts 3.3 V GPIO signals, identify active-high/active-low polarity with loads disconnected, verify the fan and LED external supply ratings and relay contact ratings, and confirm relays remain inactive at boot. Keep fan, strip and servo loads on correctly rated separate supplies. Verify the local power disconnect.
 
 With a person physically supervising the Pi and fan/LED loads disconnected for polarity checks, use an interactive Pi terminal for each relay check:
 

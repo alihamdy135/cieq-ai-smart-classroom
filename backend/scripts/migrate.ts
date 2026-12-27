@@ -13,6 +13,11 @@ try {
     { $setOnInsert: { migration_id: "0002-window-profile-mobile-noise", applied_at: new Date(), contract_version: "1.0" } },
     { upsert: true },
   );
+  await db.collection("schema_migrations").updateOne(
+    { migration_id: "0003-teacher-messages" },
+    { $setOnInsert: { migration_id: "0003-teacher-messages", applied_at: new Date(), contract_version: "1.0" } },
+    { upsert: true },
+  );
   process.stdout.write(`CIEQ contract v1 indexes ready for database ${db.databaseName}.\n`);
 } finally {
   await client.close();

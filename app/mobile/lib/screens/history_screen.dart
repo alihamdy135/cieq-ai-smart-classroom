@@ -102,8 +102,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       DataColumn(label: Text('PRESSURE')),
                       DataColumn(label: Text('LIGHT LUX')),
                       DataColumn(label: Text('GAS INDEX')),
-                      DataColumn(label: Text('NOISE L/R dBFS')),
+                      DataColumn(label: Text('SOUND INDEX %')),
                       DataColumn(label: Text('MOTION')),
+                      DataColumn(label: Text('FAN GPIO')),
+                      DataColumn(label: Text('LED GPIO')),
+                      DataColumn(label: Text('WINDOW 1')),
+                      DataColumn(label: Text('WINDOW 2')),
                     ],
                     rows: ordered
                         .take(250)
@@ -115,11 +119,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               DataCell(Text(_fmt(r.pressureHpa))),
                               DataCell(Text(_fmt(r.illuminanceLux))),
                               DataCell(Text(_fmt(r.gasIndex))),
-                              DataCell(
-                                Text(
-                                  '${_fmt(r.noiseLeftDbfs)} / ${_fmt(r.noiseRightDbfs)}',
-                                ),
-                              ),
+                              DataCell(Text(_fmt(r.soundPercentage))),
                               DataCell(
                                 Text(
                                   r.motionRecent == null
@@ -129,6 +129,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                       : 'None',
                                 ),
                               ),
+                              DataCell(Text(_state(r.actualAction, 0))),
+                              DataCell(Text(_state(r.actualAction, 1))),
+                              DataCell(Text(_window(r.actualWindowStates, 0))),
+                              DataCell(Text(_window(r.actualWindowStates, 1))),
                             ],
                           ),
                         )
@@ -141,7 +145,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ],
         const SizedBox(height: 14),
         const Text(
-          'Noise values are dBFS. The gas field is a relative index; neither is an absolute environmental measurement without calibration.',
+          'Gas and sound are relative sensor indexes, not calibrated CO₂ or dBA measurements. Relay states report GPIO commands; window state is not position feedback.',
           style: TextStyle(color: Colors.white38, fontSize: 10),
         ),
       ],
@@ -178,15 +182,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
         'pressure_hpa',
         'light_lux',
         'gas_index_relative',
-        'noise_left_dbfs',
-        'noise_right_dbfs',
+        'sound_percentage_relative',
         'motion_recent',
-        'score_pct',
-        'score_coverage_pct',
-        'thermal_pct',
-        'light_pct_score',
-        'gas_pct',
-        'noise_pct',
+        'fan_gpio_command',
+        'led_gpio_command',
+        'window1_reported_state',
+        'window2_reported_state',
       ],
       for (final item in widget.readings)
         [
@@ -199,15 +200,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
           _csvNum(item.pressureHpa),
           _csvNum(item.illuminanceLux),
           _csvNum(item.gasIndex),
-          _csvNum(item.noiseLeftDbfs),
-          _csvNum(item.noiseRightDbfs),
+          _csvNum(item.soundPercentage),
           item.motionRecent?.toString() ?? '',
-          _csvNum(item.scorePct),
-          item.scoreCoveragePct.toString(),
-          _csvNum(item.scoreDimensionsPct['thermal']),
-          _csvNum(item.scoreDimensionsPct['light']),
-          _csvNum(item.scoreDimensionsPct['gas']),
-          _csvNum(item.scoreDimensionsPct['noise']),
+          _state(item.actualAction, 0),
+          _state(item.actualAction, 1),
+          _window(item.actualWindowStates, 0),
+          _window(item.actualWindowStates, 1),
         ],
     ];
     final csv = rows.map((row) => row.map(_escapeCsv).join(',')).join('\r\n');
@@ -257,7 +255,11 @@ class _ReadingTile extends StatelessWidget {
                     'Pressure ${_fmt(reading.pressureHpa)} hPa',
                     'Light ${_fmt(reading.illuminanceLux)} lux',
                     'Gas ${_fmt(reading.gasIndex)}',
-                    'Noise ${_fmt(reading.noiseLeftDbfs)} / ${_fmt(reading.noiseRightDbfs)} dBFS',
+                    'Sound ${_fmt(reading.soundPercentage)} % relative',
+                    'Fan ${_state(reading.actualAction, 0)}',
+                    'LED ${_state(reading.actualAction, 1)}',
+                    'Window 1 ${_window(reading.actualWindowStates, 0)}',
+                    'Window 2 ${_window(reading.actualWindowStates, 1)}',
                   ]
                   .map(
                     (text) => Text(
@@ -280,4 +282,12 @@ String _dateTime(DateTime? value) => value == null
     ? 'Timestamp unavailable'
     : value.toLocal().toString().split('.').first;
 String _csvNum(double? value) => value?.toString() ?? '';
+String _state(List<int?> action, int index) =>
+    action.length <= index || action[index] == null
+    ? 'unknown'
+    : action[index] == 1
+    ? 'on'
+    : 'off';
+String _window(List<String> states, int index) =>
+    states.length <= index ? 'unknown' : states[index];
 String _escapeCsv(String value) => '"${value.replaceAll('"', '""')}"';

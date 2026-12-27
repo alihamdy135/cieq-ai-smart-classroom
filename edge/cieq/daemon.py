@@ -10,6 +10,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .contracts import validate_event
+from .conditions import LocalConditionController
 from .drivers.fake import FakeSensors
 from .feature_vector import build_agent_a_v10_policy_vector, build_policy_vector
 from .policy import MockPolicy, PolicyAdapter, RLCandidatePolicy
@@ -65,6 +66,10 @@ class EdgeRuntime:
             local_mode = "shadow"
         self.supervisor = supervisor or SafetySupervisor(mode=local_mode, physical_outputs_enabled=False)
         self.arbiter = arbiter or EnvironmentalArbiter()
+        # The PPO candidate is retained as an independent shadow signal. Local
+        # deterministic conditions are the only source of environmental action
+        # requests in this profile.
+        self.conditions = LocalConditionController()
         self.hardware_config_path = Path(os.environ.get("CIEQ_HARDWARE_CONFIG", str(Path(__file__).resolve().parents[1] / "config/hardware.example.json")))
         try:
             self.hardware_config = json.loads(self.hardware_config_path.read_text(encoding="utf-8"))
@@ -137,12 +142,10 @@ class EdgeRuntime:
             self.last_inference_latency_ms = getattr(self.policy, "last_latency_ms", None)
         policy_proposal = self.last_proposed_action
         current_actual = self._load_actual_action()
-        occupancy_override = str(accepted_settings.get("occupancy_override", "auto"))
-        arbitration = self.arbiter.propose(
-            observation, policy_proposal, targets=targets,
-            previous_action=tuple(self.action),
-            occupancy_override=occupancy_override,
+        local_result = self.conditions.step(
+            observation, time.monotonic(), previous_action=tuple(self.action),
         )
+        rule_proposal = list(local_result.action)
         dwell_remaining = self._dwell_remaining_seconds()
         manual_action = None
         manual_expires_at = None
@@ -159,7 +162,7 @@ class EdgeRuntime:
                 manual_action = None
                 manual_expires_at = None
         decision = self.supervisor.decide(
-            observation, list(arbitration.action), current_actual,
+            observation, rule_proposal, current_actual,
             available_action=self.available_action,
             dwell_seconds_remaining=dwell_remaining,
             model_approved=False,
@@ -191,6 +194,7 @@ class EdgeRuntime:
                 "partial_score_pct": score["partial_score_pct"], "score_coverage_pct": score["score_coverage_pct"],
                 "dimensions_pct": score["dimensions_pct"],
                 "policy_proposal": list(policy_proposal),
+                "rule_proposal": rule_proposal,
                 "proposed_action": list(decision.proposed_action), "allowed_action": list(decision.allowed_action),
                 "actual_action": list(decision.actual_action),
                 "blocked_action": list(decision.blocked_action),
@@ -202,7 +206,8 @@ class EdgeRuntime:
                 "model_load_status": self.model_load_status,
                 "model_release_status": "blocked_until_agent_a_safety_gate_and_supervised_commissioning_pass",
                 "target_version": settings_version, "mode": decision.mode, "override_reasons": list(decision.block_reasons),
-                "arbitration_reasons": list(arbitration.reasons),
+                "arbitration_reasons": list(local_result.reasons),
+                "policy_control_role": "shadow_only",
                 "requested_actuator_targets": ["on" if value else "off" for value in decision.allowed_action[:2]] + ["open" if value else "closed" for value in decision.allowed_action[2:4]],
                 "confirmed_window_positions": ["unknown", "unknown"],
                 "actual_window_states": ["unknown", "unknown"],
@@ -218,18 +223,19 @@ class EdgeRuntime:
 
     def _queue_notification_transitions(self, telemetry_event: dict, observation: dict, decision, targets: dict) -> None:
         quality = observation["quality"]
-        hot = quality["temperature_c"] == "ok" and observation["temperature_c"] is not None and observation["temperature_c"] > float(targets.get("temperature_c", 24.0)) + float(targets.get("temperature_tolerance_c", 2.0))
-        poor_air = quality["gas_index"] == "ok" and observation["gas_index"] is not None and observation["gas_index"] > float(targets.get("gas_index_max", 65.0))
-        noise_values = [observation.get(name) for name in ("noise_left_dbfs", "noise_right_dbfs") if quality.get(name) == "ok"]
-        loud = any(value is not None and value > float(targets.get("noise_dbfs_max", -28.0)) for value in noise_values)
-        monitored = ("temperature_c", "pressure_hpa", "light_lux", "gas_index", "motion_recent")
+        hot = self.conditions.temperature_latched
+        poor_air = self.conditions.gas_latched
+        sound = observation.get("sound_percentage")
+        sound_valid = quality.get("sound_percentage") == "ok" and isinstance(sound, (int, float))
+        was_loud = self.store.get_sync_state("notification_active:excessive_noise") == "1"
+        loud = (float(sound) >= 25.0 if was_loud else float(sound) > 30.0) if sound_valid else was_loud
+        monitored = ("temperature_c", "pressure_hpa", "light_lux", "gas_index", "motion_recent", "sound_percentage")
         sensor_fault = any(quality.get(name) in {"missing", "stale", "error", "out_of_range", "uncalibrated"} for name in monitored)
-        sensor_fault = sensor_fault or (not noise_values)
         checks = {
-            "high_temperature": (hot, "warning", "Classroom temperature exceeds the teacher target.", {"temperature_c": observation.get("temperature_c"), "target_c": targets.get("temperature_c")}),
-            "poor_air_quality": (poor_air, "warning", "Relative air quality exceeds the teacher threshold.", {"gas_index": observation.get("gas_index"), "threshold": targets.get("gas_index_max")}),
-            "excessive_noise": (loud, "warning", "Classroom noise exceeds the dBFS threshold.", {"noise_left_dbfs": observation.get("noise_left_dbfs"), "noise_right_dbfs": observation.get("noise_right_dbfs"), "threshold_dbfs": targets.get("noise_dbfs_max")}),
-            "sensor_failure": (sensor_fault, "warning", "A required sensor or microphone channel is missing, stale, uncalibrated, or in error.", {"quality": quality}),
+            "high_temperature": (hot, "warning", "Temperature rose at least 1 °C above the local baseline.", {"temperature_c": observation.get("temperature_c"), "baseline_c": self.conditions.temperature_baseline_c}),
+            "poor_air_quality": (poor_air, "warning", "MQ-135 relative gas index reached the local ventilation threshold.", {"gas_index": observation.get("gas_index"), "threshold": 50.0}),
+            "excessive_noise": (loud, "warning", "Relative sound index exceeded 30%; it clears below 25%.", {"sound_percentage": sound, "source": "ADS1115_A1_relative_index", "active_threshold_pct": 30.0, "reset_threshold_pct": 25.0}),
+            "sensor_failure": (sensor_fault, "warning", "A required configured sensor is missing, stale, uncalibrated, or in error.", {"quality": quality}),
             "safety_blocked": (any(decision.blocked_action), "warning", "One or more actuator requests were blocked by a local safety gate.", {"requested_action": list(decision.proposed_action), "allowed_action": list(decision.allowed_action), "blocked_action": list(decision.blocked_action)}),
         }
         for code, (active, severity, message, details) in checks.items():

@@ -1,44 +1,36 @@
 # CIEQ-AI system implementation
 
-Status: four-output software profile updated 2026-12-25. Software and mock validation are separate from physical commissioning. The current session did not verify hardware, live MongoDB, Firebase Hosting, or Vercel deployment.
+Status: software implementation for the final classroom-monitoring profile, 2026-12-27. This report separates code and mock evidence from Pi, cloud, and deployment evidence. The Pi and production services were not available for verification in this session.
 
-## Hardware target and contract
+## Behavior built
 
-Sensors: BMP280 temperature/pressure at `0x76`; BH1750 lux at `0x23`; ADS1115 at `0x48`, A0 connected to the MQ-135 through a voltage divider; PIR at BCM17; ALSA/INMP441 or explicitly enabled mobile microphone. Outputs: fan relay IN1 BCM27, LED strip relay IN2 BCM22, window servos BCM13 and BCM26. I2C uses BCM2/3. No DHT11, LDR, OLED, buzzer, push button, or limit switch is required.
+- The public room-001 Flutter view shows the last reported temperature, pressure, illuminance, relative MQ-135 index, relative sound index, motion state, fan/LED GPIO command states, window command states, history, notifications, Pi status, and teacher messages.
+- When the API or Pi is offline, the app retains the last cached readings and marks them stale/offline. Cached state is never presented as current. Viewing is read-only; only an assigned Firebase teacher/admin can list or submit a message, and a message does not create a command or change output state.
+- The public overview route is room-scoped to `CIEQ_PUBLIC_ROOM_ID` (default `room-001`) and returns sanitized measurements, motion/occupancy, recent history, notifications, heartbeat freshness, and output reports. It does not expose the public command route.
+- Teacher messages are stored in MongoDB `teacher_messages`, require Firebase ID-token verification plus room ACL, and are not sent to the Pi as settings or commands.
+- The Pi driver supports BMP280 at I2C `0x76`; BH1750 at `0x23`; ADS1115 at `0x48` A0 for MQ-135 and A1 for an analog sound module; PIR BCM17; fan relay BCM22; LED relay BCM27; and servos BCM12/BCM16. These pin assignments are from the attached brief and are not confirmed against the physical wiring.
+- Missing physical readings remain null with quality flags. No humidity or raw audio is created or stored. Sound is a relative analog index, not dBA. The MQ value is a relative index, not ppm or measured CO2.
+- Deterministic local logic produces proposals: temperature baseline +1 °C requests fan for 10 seconds; MQ index >=50 requests both windows open for 3 seconds; lux <=10 requests the LED strip for 10 seconds while recent motion is true; PIR no-motion immediately requests LED off; sound >30% creates a notification and it resolves below 25%. These are software proposals only in this environment.
+- PPO remains an independent shadow signal. Its 41-feature order and `[fan, light, window1, window2]` action order are unchanged. Learned actions are logged separately and do not control the deterministic proposal or physical outputs.
+- SQLite WAL/outbox and authenticated HTTPS batching remain in the edge runtime. Local storage/sync code exists; no live Pi-to-MongoDB sync was executed here.
 
-The model features and action order are frozen. The action vector is exactly `[fan, light, window1, window2]`. PPO/A2C use 8 paired logits; DQN uses 16 joint values and `fan + 2*light + 4*window1 + 8*window2`. The edge adapter does not change this decoder. Per-output readiness and safety gates act after the raw model proposal.
+## Safety and state meaning
 
-## Edge runtime
-
-- Acquisition is configured at 5 s; local telemetry/outbox at 10 s; model proposal at 60 s; cloud/config/command poll at 45 s.
-- Missing readings remain null with quality flags. Temperature, pressure, illuminance, ADC/raw gas voltage, PIR motion history, occupancy, and microphone dBFS retain timestamps and source metadata. Humidity is not fabricated.
-- The MQ-135 driver keeps a rolling median of 10 verified module-voltage samples, maps 0.250–0.600 V to API relative gas index 0–100, and edge-normalizes the API value by 100 once for the model. Until divider and calibration settings are verified, gas index is unavailable.
-- Sensor and policy inputs follow the Agent A v1 41-feature layout. The shadow loader verifies policy checksum, action/feature order, dimensions and manifest version. It loads Agent A package `cieq-full-control-ppo-seed42-v1.1.0` only in shadow; no download or model execution from cloud is allowed. The artifact is executable, while the manifest safety gate and physical approval remain false.
-- The action arbiter applies heat/poor-air ventilation priority, low-light LED and natural-light requests, PIR vacancy/grace and teacher override. Noise is notification-only. Safety gates apply actual per-output readiness, sensor validity, mode, dwell and expiry.
-- SQLite WAL and outbox persist events and command acknowledgements. The event keeps `policy_proposal`, arbitration request, `allowed_action`, `blocked_action`, availability, inference latency, actual GPIO state, commanded servo angles, and unknown physical window position separately.
-- The relay driver starts outputs inactive and requires 3.3 V compatibility, verified polarity and external supply per relay. Servo initialization requires verified external power and measured pulse/angle limits. Active Pi undervoltage blocks output operations. Manual mode requires local arming and an exact supervised confirmation. Auto is locked.
-
-## RL release status
-
-Agent A package `cieq-full-control-ppo-seed42-v1.1.0` is loadable and passes exported runtime parity, but it is not approved for physical control. The manifest reports `safety_gate_passed: false`, `selected_model: null`, `physical_control_approved: false`, and `automatic_outputs_enabled: false`; it also identifies the weights as simulation-only. The exported NumPy runtime matches all 1,000 supplied vectors with zero action mismatches and maximum absolute logit error `2.2249e-7`; the edge feature adapter matches all 1,000 vectors with zero mismatches and maximum error `0.0`. These parity results do not override the failed safety gate or certify hardware behavior. The integrated policy therefore runs shadow inference only.
-
-## Flutter and API
-
-The dashboard presents physical/simulated provenance, sensor quality/timestamps, motion/occupancy, fan and LED relay command states, window requests, Pi status, raw policy action, safety-filtered action, model version, latency, and in-app notifications. Relay state is a GPIO command, not fan rotation or strip illumination. Window position stays unknown. Controls support all four actions but require manual mode and an expiring confirmation. Automatic mode remains locked.
-
-Teacher settings include temperature target/tolerance, light target/tolerance, relative gas threshold, noise threshold, occupancy grace and occupancy override. The device fetches versioned settings on its authenticated config poll. Firebase user authorization and scoped device authentication remain in the v1 API; production endpoint compatibility and deployment must be re-established before live sync.
+The checked-in example config leaves MQ/sound divider verification, relay 3.3 V compatibility and polarity, external load supplies, servo power and servo endpoints unverified. Therefore physical action availability is false. The runtime does not automatically open the physical output driver. Relay state is a reported GPIO command, not evidence the fan or LED turned on. Servo angle is a command; physical window position remains unknown without a sensor.
 
 ## Verification evidence
 
-| Check | Result |
+| Area | Evidence in this session |
 |---|---|
-| Edge Python unit suite | Passed: `python3 -m unittest discover -s edge/tests -q` (29 tests) |
-| Edge compile check | Passed: `python3 -m compileall -q edge/cieq ml/rl` |
-| Policy + edge preprocessing vs supplied vectors | Passed: 1,000 vectors, zero action mismatches, maximum logit error `2.2249e-7`, maximum feature-vector error `0.0`. This is parity only; model release safety gate remains false. |
-| Flutter formatting | Passed: `dart format` on the four changed Dart files |
-| Flutter analyze, widget tests and web build | Blocked: the available Flutter SDK attempts to write its SDK lockfile under a read-only SDK path; Dart analysis also cannot create `/home/alihamdi/.dartServer` in this executor |
-| Backend TypeScript/tests/build | Blocked: dependencies and `package-lock.json` are absent; offline npm has no cached registry metadata and network access is unavailable |
-| Pi sensor/relay/servo/end-to-end tests | Not run; Pi SSH unavailable to this executor |
-| Live MongoDB/Vercel/Firebase/APK deployment | Not run by this change |
+| Edge unit tests | Passed: 34 tests (`python3 -m unittest discover -s edge/tests -q`) |
+| Sensor/driver behavior | Deterministic mock and unit tests only; no physical I2C or GPIO test |
+| Flutter | Dart analyzer completed with informational lints only. Release web build passed using Flutter 3.50.0. Widget tests could not bind a localhost test socket under this execution sandbox |
+| Next.js API | Source updated; local dependency availability must be checked before claiming typecheck/tests/build |
+| MongoDB/Vercel | Not connected or tested from this session |
+| Firebase Hosting | Local build output exists; not deployed by this change |
+| Pi | SSH and physical components not accessed; no measured readings or actuator results claimed |
+| RL | Retained as shadow inference. Training metrics and simulated evaluation remain separate from real sensor data |
 
-No physical sensor values or actuator outcomes are claimed. See [HARDWARE_TEST_REPORT.md](HARDWARE_TEST_REPORT.md), [PI_SETUP.md](PI_SETUP.md), and [API.md](API.md) for exact tests and release gates.
+## Remaining physical and release work
+
+On the Pi, verify the actual BCM pin mapping, `vcgencmd get_throttled`, relay input interface/polarity with loads disconnected, relay and external supply ratings, servo power and measured endpoints, I2C devices, ADC divider ratios, sound calibration, and individual sensor samples. Keep outputs disabled until a person supervises each test. Verify the public Vercel API against this branch and deploy the built Flutter web app only after the desired Hosting release is reviewed.

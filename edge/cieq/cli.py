@@ -47,14 +47,15 @@ def _sensor_reading(name: str, observation: dict) -> dict:
         "ads1115": ("gas_adc_raw", "gas_adc_voltage_v"),
         "mq135": ("gas_adc_raw", "gas_adc_voltage_v", "gas_index"),
         "pir": ("motion_recent", "occupancy_state"),
-        "microphone": ("noise_left_dbfs", "noise_right_dbfs"),
+        "sound": ("sound_percentage",),
+        "microphone": ("sound_percentage",),
     }
     if name not in mapping:
         raise ValueError(f"unsupported sensor: {name}")
     values = {key: observation[key] for key in mapping[name]}
     quality_keys = {
         "temperature_c", "pressure_hpa", "light_lux", "gas_index",
-        "noise_left_dbfs", "noise_right_dbfs", "motion_recent",
+        "noise_left_dbfs", "noise_right_dbfs", "sound_percentage", "motion_recent",
     }
     return {
         "values": values,
@@ -73,6 +74,8 @@ def _sensor_checks(name: str, result: dict, driver=None) -> list[dict[str, objec
         ]
     if name == "bh1750":
         return [{"name": "illuminance", "passed": quality.get("light_lux") == "ok", "value": values.get("light_lux"), "quality": quality.get("light_lux")}]
+    if name in {"sound", "microphone"}:
+        return [{"name": "sound_relative_index", "passed": quality.get("sound_percentage") == "ok", "value": values.get("sound_percentage"), "unit": "relative_percent_not_dba", "quality": quality.get("sound_percentage")}]
     if name in {"ads1115", "mq135"}:
         acquired = values.get("gas_adc_raw") is not None and values.get("gas_adc_voltage_v") is not None
         checks: list[dict[str, object]] = [{"name": "analog_acquisition", "passed": acquired, "raw": values.get("gas_adc_raw"), "voltage_v": values.get("gas_adc_voltage_v")}]
@@ -98,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("diagnose")
     sub.add_parser("test-i2c", help="scan the configured I2C bus without changing hardware")
     sensor = sub.add_parser("test-sensor", help="read one sensor; simulated unless --physical is supplied")
-    sensor.add_argument("name", choices=["bmp280", "bh1750", "ads1115", "mq135", "pir", "microphone"])
+    sensor.add_argument("name", choices=["bmp280", "bh1750", "ads1115", "mq135", "pir", "sound", "microphone"])
     sensor.add_argument("--physical", action="store_true", help="open physical sensors in read-only mode")
     actuator = sub.add_parser("test-actuator", help="supervised output test; never run remotely")
     actuator.add_argument("name", choices=["fan", "light", "window1", "window2", "both-windows", "all"])

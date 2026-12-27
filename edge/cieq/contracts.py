@@ -76,14 +76,16 @@ def validate_observation(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ContractError("observation must be an object")
     required = set(OBSERVATION_FIELDS)
-    if set(value) - required - {"gas_adc_raw", "gas_adc_voltage_v", "gas_module_voltage_v", "sensor_metadata"}:
+    if set(value) - required - {"gas_adc_raw", "gas_adc_voltage_v", "gas_module_voltage_v", "sound_percentage", "sensor_metadata"}:
         raise ContractError("observation contains unknown fields")
     missing = required - set(value)
     if missing:
         raise ContractError(f"observation is missing fields: {', '.join(sorted(missing))}")
-    for field in ("temperature_c", "humidity_pct", "pressure_hpa", "light_lux", "gas_index", "noise_left_dbfs", "noise_right_dbfs", "gas_adc_voltage_v", "gas_module_voltage_v", "gas_adc_raw"):
+    for field in ("temperature_c", "humidity_pct", "pressure_hpa", "light_lux", "gas_index", "noise_left_dbfs", "noise_right_dbfs", "gas_adc_voltage_v", "gas_module_voltage_v", "gas_adc_raw", "sound_percentage"):
         if field in value:
             _finite_number(value[field], field)
+    if value.get("sound_percentage") is not None and not 0.0 <= float(value["sound_percentage"]) <= 100.0:
+        raise ContractError("sound_percentage must be a relative index in 0..100")
     if value["gas_index"] is not None and not 0.0 <= float(value["gas_index"]) <= 100.0:
         raise ContractError("gas_index must be the MQ-135 API relative index in 0..100, not ppm or a normalized 0..1 value")
     if value.get("gas_adc_raw") is not None and (not isinstance(value["gas_adc_raw"], int) or not 0 <= value["gas_adc_raw"] <= 65535):
@@ -94,8 +96,8 @@ def validate_observation(value: Any) -> dict[str, Any]:
     if value["occupancy_state"] not in {"occupied_recent_motion", "no_recent_motion", "unknown"}:
         raise ContractError("occupancy_state is invalid")
     quality = value["quality"]
-    if not isinstance(quality, dict) or set(quality) != set(QUALITY_FIELDS):
-        raise ContractError("quality must contain exactly the eight canonical sensor fields")
+    if not isinstance(quality, dict) or not set(QUALITY_FIELDS).issubset(quality) or set(quality) - set(QUALITY_FIELDS) - {"sound_percentage"}:
+        raise ContractError("quality must contain the canonical sensor fields and optional sound_percentage")
     for field, status in quality.items():
         if status not in QUALITY:
             raise ContractError(f"quality.{field} is invalid")

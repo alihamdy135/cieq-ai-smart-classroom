@@ -210,6 +210,42 @@ class ApiClient {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<List<Map<String, dynamic>>> teacherMessages({int limit = 50}) async {
+    final response = await _client
+        .get(
+          _uri('/v1/rooms/$roomId/messages', {'limit': '$limit'}),
+          headers: await _headers(),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) throw _apiError(response);
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    final items = body['items'];
+    return items is List
+        ? items.whereType<Map<String, dynamic>>().toList()
+        : const [];
+  }
+
+  Future<Map<String, dynamic>> submitTeacherMessage({
+    required String text,
+    required String kind,
+  }) async {
+    final response = await _client
+        .post(
+          _uri('/v1/rooms/$roomId/messages'),
+          headers: await _headers(json: true),
+          body: jsonEncode({
+            'message_id': _newUuid(),
+            'kind': kind,
+            'text': text.trim(),
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 201 && response.statusCode != 200) {
+      throw _apiError(response);
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<void> sendMobileNoise(double dbfs, DateTime sampledAt) async {
     final response = await _client
         .post(

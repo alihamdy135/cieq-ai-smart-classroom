@@ -1,58 +1,79 @@
 # API and data contract
 
-The API is a Next.js App Router application in `backend/`. Route handlers use the Node.js runtime for Firebase token verification and MongoDB access. The shared source of truth is `contracts/v1/` and runtime validation is in `backend/lib/contracts.ts`.
+The Next.js App Router API is in `backend/`. It uses Firebase ID tokens and MongoDB for teacher/admin routes, plus a separately scoped device credential for Pi requests. Public classroom read is limited to room-001. It has no public actuator command route.
 
-## Authentication and authorization
+## Dashboard endpoints
 
-- Teacher and admin requests send a Firebase ID token in `Authorization: Bearer ...`. The backend verifies its issuer, audience, expiry and RS256 signature, then checks the server-side user record and room ACL. Admin-only model actions require the admin role.
-- The public app may call `GET /api/v1/public/rooms/{roomId}/overview` without a Firebase token. It is limited to the room configured by `CIEQ_PUBLIC_ROOM_ID` (default `room-001`) and returns sanitized telemetry, recent history, heartbeat freshness, and acknowledged output state. The Flutter app caches this snapshot locally so the dashboard remains visible offline; cached values are labelled read-only and commands are disabled.
-- The public app may call `POST /api/v1/public/rooms/{roomId}/commands` for the configured public room only. It accepts expiring `manual_action` and non-automatic mode requests, rejects automatic mode, requires a device heartbeat within 90 seconds, and rate limits by client IP. This public route is explicitly room-scoped. The Pi still requires local supervised manual arming, verified actuator readiness, dwell/interlock checks, and a current command expiry before any output can execute. Preview deployment protection remains separate from this route contract.
-- Device requests use a separate bearer token. The server hashes it with SHA-256 and matches a scoped/revocable credential. `CIEQ_DEVICE_TOKEN_SHA256` is an optional single-device local/test hash; otherwise credentials are looked up in MongoDB. The raw token belongs only on the Pi.
-- The browser CORS allowlist is exact and comes from `APP_ORIGINS` or `APP_ORIGIN`. Do not use wildcard origins for credentialed application traffic.
-- No MongoDB URI, Firebase admin private key, or device token belongs in Flutter source or Git.
-
-## Implemented route groups
-
-| Method and path | Auth | Purpose |
+| Method/path | Authentication | Use |
 |---|---|---|
-| `GET /api/v1/health` | Public liveness | API process is alive |
-| `GET /api/v1/health?detailed=1` | Device or admin | Authenticated Mongo ping and readiness |
-| `GET /api/v1/public/rooms/{roomId}/overview` | Public, read-only | Sanitized latest telemetry and bounded recent sensor history for the configured public room |
-| `POST /api/v1/public/rooms/{roomId}/commands` | Public, room-001 only | Create an online-only, expiring manual/safe/shadow command; automatic mode is rejected and Pi-side gates remain required |
-| `GET /api/v1/rooms` | Teacher/admin | Rooms assigned to the signed-in user |
-| `GET /api/v1/rooms/{roomId}/latest` | Room ACL | Latest event with stale indicator |
-| `GET /api/v1/rooms/{roomId}/history` | Room ACL | Bounded time-filtered event page |
-| `GET, PUT /api/v1/rooms/{roomId}/settings` | Room ACL | Read or version-check room preferences |
-| `GET /api/v1/rooms/{roomId}/status` | Room ACL | Device heartbeat and acknowledged state |
-| `GET /api/v1/rooms/{roomId}/notifications` | Room ACL | Bounded, recent synced alert transitions from the Pi |
-| `GET /api/v1/rooms/{roomId}/model` | Room ACL | Latest approved model metadata, or explicit empty state |
-| `POST /api/v1/rooms/{roomId}/feedback` | Room ACL | Consent-bound teacher feedback linked to an event |
-| `POST /api/v1/rooms/{roomId}/microphone` | Room ACL | Mobile microphone dBFS feature only; raw audio rejected/not accepted |
-| `POST /api/v1/rooms/{roomId}/commands` | Room ACL | Create expiring mode, manual-action or sync proposal |
-| `GET /api/v1/rooms/{roomId}/commands/{commandId}` | Room ACL | Read command status and actual acknowledgement |
-| `POST /api/v1/device/events/batch` | Device scope | Validate and idempotently ingest up to 100 telemetry, decision, health, command-ack, and notification events |
-| `GET /api/v1/device/config` | Device scope | Read accepted settings and version |
-| `GET /api/v1/device/commands` | Device scope | Poll bounded unexpired commands |
-| `POST /api/v1/device/commands/{commandId}/ack` | Device scope | Record execution status and actual state returned by edge |
-| `GET /api/v1/device/model/manifest` | Device scope | Fetch approved metadata for edge validation |
-| `POST /api/v1/admin/models` | Admin | Stage a signed/hashed release with parity record |
-| `POST /api/v1/admin/models/{modelVersion}/approve` | Admin | Approve staged metadata |
-| `GET /api/v1/admin/training-export` | Admin | Bounded, anonymized export for offline training |
+| `GET /api/v1/health` | Public | API liveness |
+| `GET /api/v1/public/rooms/{roomId}/overview` | Public, configured room only | Sanitized latest sensor values, bounded history, notifications, heartbeat freshness, and device output reports |
+| `GET /api/v1/rooms` | Firebase teacher/admin | List assigned rooms |
+| `GET /api/v1/rooms/{roomId}/latest` | Firebase teacher/admin + room ACL | Latest event and stale flag |
+| `GET /api/v1/rooms/{roomId}/history` | Firebase teacher/admin + room ACL | Bounded history with date filters |
+| `GET /api/v1/rooms/{roomId}/status` | Firebase teacher/admin + room ACL | Device heartbeat and acknowledged state |
+| `GET /api/v1/rooms/{roomId}/notifications` | Firebase teacher/admin + room ACL | Recent Pi notification events |
+| `GET /api/v1/rooms/{roomId}/messages` | Firebase teacher/admin + room ACL | Teacher message history |
+| `POST /api/v1/rooms/{roomId}/messages` | Firebase teacher/admin + room ACL | Store a teacher message in MongoDB; no device command or setting side effect |
 
-Routes and exact validation schemas should be checked against `backend/app/api/v1/` and `contracts/v1/openapi.json` when changing this list.
+Existing authenticated preference, command, feedback, model and device routes remain in `backend/app/api/v1/`. The public Flutter view does not call teacher preference or command endpoints. The API contract and schemas are versioned in `contracts/v1/openapi.json` and `backend/lib/contracts.ts`.
 
-## Event and policy semantics
+## Public overview response
 
-Events have a UUID `event_id`, a UTC `observed_at`, source, room/device identity, and schema version. The server derives room/device scope from the authenticated credential rather than trusting a supplied room. A unique `(device_id,event_id)` index protects replay. Identical replay is acknowledged as a duplicate; a different payload under the same ID is rejected as a conflict.
+The Flutter web build calls `GET https://cieq-ai-backend.vercel.app/api/v1/public/rooms/room-001/overview`. It sends no device credential. The server limits access to `CIEQ_PUBLIC_ROOM_ID` (default `room-001`) and returns sanitized records:
 
-The frozen action order is `[fan, light, window1, window2]`. Each action may be `0`, `1`, or `null` in `actual_action`; `null` means the Pi cannot confirm an output state. `policy_proposal`, `proposed_action`, `allowed_action`, `blocked_action`, and `actual_action` are distinct fields. Relay acknowledgements report the GPIO command state, not load feedback; servo acknowledgements record commanded angles while physical window positions remain `unknown`. A four-output command is preflighted as a whole so an unavailable channel or active dwell gate rejects it without partially applying the other outputs. The edge refuses automatic mode and remains shadow-only until model approval and supervised commissioning. Model staging/approval does not itself activate a policy on hardware.
+```json
+{
+  "room_id": "room-001",
+  "latest": {
+    "item": {
+      "event_id": "00000000-0000-4000-8000-000000000001",
+      "room_id": "room-001",
+      "observed_at": "2026-12-27T12:00:00Z",
+      "source": "physical",
+      "payload": {
+        "observation": {
+          "temperature_c": null,
+          "pressure_hpa": null,
+          "light_lux": null,
+          "gas_index": null,
+          "sound_percentage": null,
+          "motion_recent": null,
+          "occupancy_state": "unknown",
+          "quality": {"temperature_c": "missing", "sound_percentage": "missing"}
+        },
+        "actual_action": [null, null, null, null],
+        "actual_window_states": ["unknown", "unknown"]
+      }
+    },
+    "stale": true
+  },
+  "items": [],
+  "notifications": [],
+  "device": {"online": false, "last_contact_at": null, "actual_action": null}
+}
+```
 
-The mobile microphone request contains a sample UUID, UTC sample timestamp, dBFS level and `mobile_microphone` source. It is rate limited, room-authorized and idempotent by `(room_id, sample_id)`. The route does not accept PCM/audio bytes. Mobile measurement is device-relative dBFS and must not be displayed as calibrated dBA.
+Values shown as null above are schema examples, not a claimed physical sample. The app keeps the last valid API snapshot in local preferences and marks cached readings stale/offline when either API or Pi cannot be reached. No local demo values are substituted in live mode.
 
-The Pi raises notification events only on state transitions for high temperature, poor relative air quality, excessive dBFS noise, required sensor faults, or safety-blocked actions. Events have a UUID notification ID equal to the envelope event ID and carry only the alert code, severity, message, source telemetry ID and bounded details. MongoDB stores them in `notifications` with a unique `(device_id, notification_id)` index. `GET /api/v1/rooms/{roomId}/notifications?limit=20&status=active` returns the recent room-scoped event page. Pi-offline warnings are derived by the app from the device heartbeat because the disconnected Pi cannot send an alert.
+## Device event contract
 
-## Local setup and database
+The Pi batches event envelopes to `POST /api/v1/device/events/batch` using `Authorization: Bearer <device-token>` and JSON. The server hashes/validates the scoped credential, derives its room/device identity, and rejects a mismatched event scope. Each batch contains 1–100 events. Event UUID plus payload fingerprint supports idempotent replay and rejects ID reuse with a different payload.
 
-`backend/.env.example` documents local names. Use a separate local/test MongoDB database and Firebase Auth Emulator project. Start MongoDB with `docker compose up -d mongo`, then from `backend/` run `npm install`, `npm run db:migrate`, `npm run dev`. The current database migration creates collections/indexes; isolated DB integration has not been run in this laptop environment.
+The frozen policy action order remains `[fan, light, window1, window2]`; observation feature order is not changed. The app does not expose raw action proposals. Sensor telemetry is separate from output state and from actual acknowledgements. Fan/LED are GPIO command reports, not load feedback; window angle is a command and position is `unknown` without position sensors.
 
-The API uses bounded request bodies and result pages, connection caching for serverless, unique event identity, command expiry and rate limits. Retention/consent policy still needs owner review before real student or classroom observations are collected. No student identity or audio is part of the current observation contract.
+The final hardware profile reports BMP280 temperature/pressure, BH1750 lux, MQ-135 A0 voltage and relative 0–100 gas index, analog sound A1 relative 0–100 index, and PIR motion/occupancy. Humidity and dBFS are null/missing in this profile. No CO2/ppm or dBA claim is made and no raw audio is accepted or sent.
+
+## Notifications and messages
+
+The edge records transition events in SQLite/outbox and syncs them with device authentication. Relative sound becomes active above 30% and resolves below 25%. Poor relative air quality follows the local MQ index threshold of 50. Sensor fault status comes from configured sensor quality. Public overview includes sanitized notification text/code/status. Offline Pi status is derived from heartbeat age and displayed as a current connection warning; it is not represented as a notification received from an offline device.
+
+Teacher messages require Firebase email/password sign-in with an assigned teacher/admin account. The API checks the Firebase token and room ACL, applies message size/rate limits, uses a pseudonymous teacher identifier, and stores the text in `teacher_messages`. Message submission is unavailable offline, not queued, and never changes a Pi output.
+
+## CORS and secrets
+
+Browser origins are an exact server-side allowlist (`APP_ORIGINS`/`APP_ORIGIN`). Public GET does not require a token; teacher message APIs require a Firebase token. Device credentials are never placed in Flutter. Keep `MONGODB_URI`, Firebase Admin credentials, and raw Pi token in protected server/Pi environment files only.
+
+## Deployment status
+
+This code change has not yet verified the running Vercel production routes or MongoDB writes. Confirm the production deployment contains these API route implementations before relying on live display or teacher messaging. Firebase Hosting is also not deployed by this change; see [DEPLOYMENT.md](DEPLOYMENT.md).

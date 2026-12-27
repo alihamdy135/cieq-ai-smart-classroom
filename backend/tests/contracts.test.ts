@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import eventFixture from "../../contracts/v1/fixtures/telemetry.simulated.json";
 import policyManifest from "../../contracts/v1/fixtures/policy.mock.json";
-import { ACTION_ORDER, CommandSchema, EventSchema, MobileNoiseSampleSchema, PolicyManifestSchema, SettingsSchema } from "../lib/contracts";
+import { ACTION_ORDER, CommandSchema, EventSchema, MobileNoiseSampleSchema, PolicyManifestSchema, SettingsSchema, TeacherMessageSchema } from "../lib/contracts";
 
 test("the action vector order remains the specification order", () => {
   assert.deepEqual(ACTION_ORDER, ["fan", "light", "window1", "window2"]);
@@ -12,6 +12,27 @@ test("the simulated event fixture validates without coercing missing hardware st
   assert.equal(EventSchema.safeParse(eventFixture).success, true);
   const event = structuredClone(eventFixture);
   assert.deepEqual(event.payload.actual_action, [0, 0, null, null]);
+});
+
+test("analog sound is an optional relative index and cannot alter the frozen RL feature contract", () => {
+  const event = structuredClone(eventFixture) as unknown as { payload: { observation: Record<string, unknown> } };
+  const observation = event.payload.observation;
+  const quality = observation.quality as Record<string, string>;
+  observation.sound_percentage = 30.5;
+  quality.sound_percentage = "ok";
+  assert.equal(EventSchema.safeParse(event).success, true);
+  observation.sound_percentage = 100.1;
+  assert.equal(EventSchema.safeParse(event).success, false);
+});
+
+test("teacher message payload is bounded and carries no output command", () => {
+  const message = {
+    message_id: "00000000-0000-4000-8000-000000000014",
+    kind: "message",
+    text: "Please review the classroom readings.",
+  };
+  assert.equal(TeacherMessageSchema.safeParse(message).success, true);
+  assert.equal(TeacherMessageSchema.safeParse({ ...message, action: [1, 1, 1, 1] }).success, false);
 });
 
 test("the shared non-deployable mock manifest keeps all feature names and order", () => {
@@ -79,9 +100,9 @@ test("notification events require a replay-safe ID and carry no audio", () => {
       code: "excessive_noise",
       status: "active",
       severity: "warning",
-      message: "Noise exceeded the configured dBFS threshold.",
+      message: "Relative sound index exceeded 30%; it clears below 25%.",
       source_event_id: "00000000-0000-4000-8000-000000000013",
-      details: { noise_left_dbfs: -20.5 },
+      details: { sound_percentage: 31.0, source: "ADS1115_A1_relative_index" },
     },
   };
   assert.equal(EventSchema.safeParse(notification).success, true);

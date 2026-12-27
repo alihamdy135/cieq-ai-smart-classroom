@@ -14,7 +14,6 @@ import math
 import os
 from pathlib import Path
 import re
-import struct
 import subprocess
 import time
 from typing import Any, Callable
@@ -37,7 +36,7 @@ def _quality(value: Any, error: BaseException | None = None) -> str:
 
 
 class RaspberryPiSensors:
-    """BMP280, BH1750, ADS1115/MQ-135, PIR and ALSA microphone acquisition."""
+    """BMP280, BH1750, ADS1115 gas/sound channels, and PIR acquisition."""
 
     def __init__(self, config_path: str | Path, *, physical_enable: bool = False):
         if not physical_enable or os.environ.get("CIEQ_PHYSICAL_SENSORS") != "1":
@@ -46,15 +45,11 @@ class RaspberryPiSensors:
         self.source = "physical"
         self.errors: dict[str, str] = {}
         self.i2c = None
-        self.bmp = self.light = self.ads = self.gas_channel = self.pir = None
+        self.bmp = self.light = self.ads = self.gas_channel = self.sound_channel = self.pir = None
         self._executor = ThreadPoolExecutor(max_workers=5, thread_name_prefix="cieq-sensor")
         self._started = time.monotonic()
         self._last_motion: float | None = None
         self._grace_seconds = max(60.0, float(self.config.get("occupancy_grace_seconds", 300)))
-        self.capture_device = str(self.config.get("alsa_capture_device", "default"))
-        self.microphone_source = str(self.config.get("microphone_source", "alsa"))
-        self.microphone_channels = int(self.config.get("microphone_channels", 1))
-        self.noise_duration_seconds = float(self.config.get("noise_duration_seconds", 1.0))
         self.gas_baseline_v = self.config.get("gas_baseline_v")
         self.gas_span_v = self.config.get("gas_span_v")
         self.gas_calibration_version = self.config.get("gas_calibration_version")
@@ -62,8 +57,15 @@ class RaspberryPiSensors:
         self.gas_max_voltage_v = float(self.config.get("mq135_max_voltage_v", 0.600))
         self.gas_direction_verified = self.config.get("mq135_direction_verified") is True
         self.gas_median_count = int(self.config.get("mq135_median_samples", 10))
+        self.sound_min_voltage_v = float(self.config.get("sound_min_voltage_v", 0.14))
+        self.sound_max_voltage_v = float(self.config.get("sound_max_voltage_v", 3.8))
+        self.sound_divider_ratio = self.config.get("sound_divider_ratio")
+        self.sound_divider_verified = self.config.get("sound_divider_verified") is True
+        self.sound_calibration_version = self.config.get("noise_calibration_version")
         if not 0.0 <= self.gas_min_voltage_v < self.gas_max_voltage_v or self.gas_median_count != 10:
             raise DriverUnavailable("MQ-135 calibration must use an increasing range and exactly 10 median samples")
+        if not 0.0 <= self.sound_min_voltage_v < self.sound_max_voltage_v:
+            raise DriverUnavailable("sound calibration must use an increasing voltage range")
         self._gas_module_voltages: deque[float] = deque(maxlen=10)
         try:
             import board
@@ -97,6 +99,7 @@ class RaspberryPiSensors:
             )
             self.ads.gain = 1
             self.gas_channel = AnalogIn(self.ads, ADS.P0)
+            self.sound_channel = AnalogIn(self.ads, ADS.P1)
         except Exception as exc:
             self.errors["ads1115"] = str(exc)
 
@@ -115,36 +118,20 @@ class RaspberryPiSensors:
         except Exception as exc:
             return None, exc, sampled_at
 
-    def _read_noise_dbfs(self) -> tuple[float | None, float | None]:
-        if self.microphone_source not in {"alsa", "alsa_i2s", "alsa_usb"}:
-            raise DriverUnavailable(
-                "Pi microphone source is not ALSA; enable the mobile microphone in the app or configure an ALSA capture device"
-            )
-        if self.microphone_channels not in (1, 2):
-            raise DriverUnavailable("microphone_channels must be 1 or 2")
-        command = [
-            "arecord", "-D", self.capture_device, "-q", "-f", "S16_LE",
-            "-r", str(int(getattr(self, "config", {}).get("microphone_sample_rate_hz", 16000))),
-            "-c", str(self.microphone_channels), "-d",
-            str(max(1, math.ceil(self.noise_duration_seconds))), "-t", "raw",
-        ]
-        raw = subprocess.check_output(
-            command, stderr=subprocess.DEVNULL,
-            timeout=max(3.0, self.noise_duration_seconds + 2.0),
-        )
-        channels = self.microphone_channels
-        frame_bytes = channels * 2
-        frame_count = len(raw) // frame_bytes
-        if frame_count < 32:
-            raise DriverUnavailable("microphone capture returned too few PCM frames")
-        squares = [0.0] * channels
-        sample_count = 0
-        for sample_tuple in struct.iter_unpack("<" + "h" * channels, raw[:frame_count * frame_bytes]):
-            for index, sample in enumerate(sample_tuple):
-                squares[index] += float(sample * sample)
-            sample_count += 1
-        dbfs = [20.0 * math.log10(max(math.sqrt(value / sample_count) / 32768.0, 1.0 / 32768.0)) for value in squares]
-        return (dbfs[0], dbfs[1] if channels == 2 else None)
+    def _read_sound_percentage(self) -> float:
+        """Read ADS1115 A1 and report a relative sensor index, never dBA."""
+        if self.sound_channel is None:
+            raise DriverUnavailable("ADS1115 A1 sound channel is unavailable")
+        ratio = self.sound_divider_ratio
+        if not self.sound_divider_verified or not isinstance(ratio, (int, float)) or not 0.0 < float(ratio) <= 1.0:
+            raise DriverUnavailable("sound input divider and voltage scaling are not verified")
+        adc_voltage = float(self.sound_channel.voltage)
+        if not math.isfinite(adc_voltage) or adc_voltage < 0.0 or adc_voltage > float(self.config.get("ads1115_input_max_v", 3.3)):
+            raise DriverUnavailable("ADS1115 A1 voltage is outside the configured safe input range")
+        module_voltage = adc_voltage / float(ratio)
+        if not math.isfinite(module_voltage) or module_voltage > self.sound_max_voltage_v + 0.25:
+            raise DriverUnavailable("sound sensor output is outside the calibrated module range")
+        return max(0.0, min(100.0, (module_voltage - self.sound_min_voltage_v) / (self.sound_max_voltage_v - self.sound_min_voltage_v) * 100.0))
 
     def sample(self) -> dict[str, Any]:
         tasks: dict[str, Callable[[], Any]] = {
@@ -152,7 +139,7 @@ class RaspberryPiSensors:
             "pressure": lambda: float(self.bmp.pressure) if self.bmp else None,
             "light": lambda: float(self.light.lux) if self.light else None,
             "gas": lambda: (int(self.gas_channel.value), float(self.gas_channel.voltage)) if self.gas_channel else None,
-            "noise": self._read_noise_dbfs,
+            "sound": self._read_sound_percentage,
             "pir": lambda: bool(self.pir.is_active) if self.pir else None,
         }
         futures = {name: self._executor.submit(self._safe_read, read) for name, read in tasks.items()}
@@ -193,8 +180,7 @@ class RaspberryPiSensors:
             else "uncalibrated" if gas_v is not None and gas_error is None
             else _quality(None, gas_error)
         )
-        noise_result, noise_error, noise_at = results["noise"]
-        noise_left, noise_right = noise_result if noise_result is not None else (None, None)
+        sound_result, sound_error, sound_at = results["sound"]
         motion_result, motion_error, motion_at = results["pir"]
         now = time.monotonic()
         if motion_result is True:
@@ -218,8 +204,9 @@ class RaspberryPiSensors:
             "pressure_hpa": _quality(pressure, pressure_error),
             "light_lux": _quality(light, light_error),
             "gas_index": gas_quality,
-            "noise_left_dbfs": _quality(noise_left, noise_error),
-            "noise_right_dbfs": _quality(noise_right, noise_error),
+            "noise_left_dbfs": "missing",
+            "noise_right_dbfs": "missing",
+            "sound_percentage": _quality(sound_result, sound_error),
             # The PIR input can be valid while occupancy remains unknown during
             # its grace period. Quality describes input acquisition, not the
             # derived occupied/vacant conclusion.
@@ -230,7 +217,7 @@ class RaspberryPiSensors:
             "pressure": {"sampled_at": pressure_at, "age_ms": 0, "calibration_version": None, "source": "i2c:0x76"},
             "bh1750": {"sampled_at": light_at, "age_ms": 0, "calibration_version": None, "source": "i2c:0x23"},
             "mq135_ads1115": {"sampled_at": gas_at, "age_ms": 0, "calibration_version": self.config.get("mq135_calibration_version", self.gas_calibration_version), "source": "i2c:0x48/A0", "median_samples": len(self._gas_module_voltages), "direction_verified": self.gas_direction_verified},
-            "microphone": {"sampled_at": noise_at, "age_ms": 0, "calibration_version": self.config.get("noise_calibration_version"), "source": self.capture_device if noise_left is not None else self.microphone_source},
+            "sound_sensor": {"sampled_at": sound_at, "age_ms": 0, "calibration_version": self.sound_calibration_version, "source": "i2c:0x48/A1"},
             "pir": {"sampled_at": motion_at, "age_ms": 0, "calibration_version": None, "source": f"gpio:{self.config.get('pir_gpio_bcm', 17)}"},
         }
         return {
@@ -242,8 +229,9 @@ class RaspberryPiSensors:
             "gas_adc_raw": int(gas_raw) if gas_raw is not None else None,
             "gas_adc_voltage_v": round(float(gas_v), 4) if gas_v is not None else None,
             "gas_module_voltage_v": round(float(gas_module_v), 4) if gas_module_v is not None else None,
-            "noise_left_dbfs": round(float(noise_left), 2) if noise_left is not None else None,
-            "noise_right_dbfs": round(float(noise_right), 2) if noise_right is not None else None,
+            "noise_left_dbfs": None,
+            "noise_right_dbfs": None,
+            "sound_percentage": round(float(sound_result), 2) if sound_result is not None else None,
             "motion_recent": motion_recent,
             "occupancy_state": occupancy,
             "quality": quality,
@@ -272,8 +260,6 @@ class RaspberryPiOutputs:
     fan rotation, strip illumination, or physical window position.
     """
 
-    RELAY_PINS = {0: 27, 1: 22}
-    SERVO_PINS = {2: 13, 3: 26}
     ACTION_NAMES = ("fan", "light", "window1", "window2")
 
     @staticmethod
@@ -296,29 +282,30 @@ class RaspberryPiOutputs:
     @classmethod
     def availability_from_config(cls, config: dict[str, Any]) -> list[bool]:
         relay_common = config.get("relay_interface_3v3_compatible") is True
-        def relay_ready(name: str, pin: int) -> bool:
+        def relay_ready(name: str) -> bool:
             try:
+                pin = int(config[f"{name}_relay_gpio_bcm"])
                 return bool(
                     relay_common
                     and config.get(f"{name}_relay_polarity_verified") is True
                     and isinstance(config.get(f"{name}_relay_active_high"), bool)
                     and config.get(f"external_{name}_supply_verified") is True
-                    and int(config.get(f"{name}_relay_gpio_bcm", pin)) == pin
+                    and 0 <= pin <= 27
                 )
             except (TypeError, ValueError):
                 return False
-        fan = relay_ready("fan", 27)
-        light = relay_ready("light", 22)
+        fan = relay_ready("fan")
+        light = relay_ready("light")
         servo_common = config.get("external_servo_power_verified") is True and config.get("servo_endpoints_measured") is True
         servos = []
-        for window, pin in ((1, 13), (2, 26)):
+        for window in (1, 2):
             try:
+                pin = int(config[f"servo{window}_gpio_bcm"])
                 closed = float(config[f"window{window}_closed_angle_deg"])
                 opened = float(config[f"window{window}_open_angle_deg"])
                 pulse_min = float(config["servo_min_pulse_us"])
                 pulse_max = float(config["servo_max_pulse_us"])
-                pin_matches = int(config.get(f"servo{window}_gpio_bcm", pin)) == pin
-                valid = servo_common and pin_matches and 0 <= closed <= 180 and 0 <= opened <= 180 and closed != opened and 500 <= pulse_min < pulse_max <= 3000
+                valid = servo_common and 0 <= pin <= 27 and 0 <= closed <= 180 and 0 <= opened <= 180 and closed != opened and 500 <= pulse_min < pulse_max <= 3000
             except (KeyError, TypeError, ValueError):
                 valid = False
             servos.append(bool(valid))
@@ -330,14 +317,20 @@ class RaspberryPiOutputs:
         if supervised_confirmation != "SUPERVISED_HARDWARE_READY":
             raise DriverUnavailable("supervised commissioning confirmation was not supplied")
         self.config = hardware_config
-        for name, pin in (("fan relay", 27), ("light relay", 22), ("servo 1", 13), ("servo 2", 26)):
-            key = {"fan relay": "fan_relay_gpio_bcm", "light relay": "light_relay_gpio_bcm", "servo 1": "servo1_gpio_bcm", "servo 2": "servo2_gpio_bcm"}[name]
-            try:
-                configured = int(hardware_config.get(key, pin))
-            except (TypeError, ValueError) as exc:
-                raise DriverUnavailable(f"{name} pin must be a BCM integer") from exc
-            if configured != pin:
-                raise DriverUnavailable(f"{name} must use BCM GPIO {pin}")
+        try:
+            self.relay_pins = {
+                0: int(hardware_config["fan_relay_gpio_bcm"]),
+                1: int(hardware_config["light_relay_gpio_bcm"]),
+            }
+            self.servo_pins = {
+                2: int(hardware_config["servo1_gpio_bcm"]),
+                3: int(hardware_config["servo2_gpio_bcm"]),
+            }
+        except (KeyError, TypeError, ValueError) as exc:
+            raise DriverUnavailable("all output GPIOs must be configured as BCM integers") from exc
+        pins = [*self.relay_pins.values(), *self.servo_pins.values()]
+        if any(pin < 0 or pin > 27 for pin in pins) or len(set(pins)) != len(pins):
+            raise DriverUnavailable("output GPIOs must be unique BCM pins from 0 through 27")
         self.power_status = self._require_clear_power()
         self.availability = self.availability_from_config(hardware_config)
         self.relays: dict[int, Any] = {}
@@ -348,7 +341,7 @@ class RaspberryPiOutputs:
         self._closed = False
         try:
             from gpiozero import OutputDevice
-            for index, pin in self.RELAY_PINS.items():
+            for index, pin in self.relay_pins.items():
                 if not self.availability[index]:
                     continue
                 field = "fan" if index == 0 else "light"
@@ -361,8 +354,7 @@ class RaspberryPiOutputs:
                 from gpiozero import AngularServo
                 min_pulse = float(hardware_config["servo_min_pulse_us"]) / 1_000_000.0
                 max_pulse = float(hardware_config["servo_max_pulse_us"]) / 1_000_000.0
-                for window, pin in ((1, 13), (2, 26)):
-                    index = window + 1
+                for index, pin in self.servo_pins.items():
                     if not self.availability[index]:
                         continue
                     self.servos[index] = AngularServo(

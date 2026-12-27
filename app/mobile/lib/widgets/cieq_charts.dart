@@ -64,13 +64,15 @@ class _TrendPainter extends CustomPainter {
       final y = plot.top + plot.height * i / 3;
       canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
       final value = hi - (hi - lo) * i / 3;
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '${value.toStringAsFixed(0)} $unit',
-          style: textStyle,
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: left - 3);
+      final tp =
+          TextPainter(
+              text: TextSpan(
+                text: '${value.toStringAsFixed(0)} $unit',
+                style: textStyle,
+              ),
+            )
+            ..textDirection = TextDirection.ltr
+            ..layout(maxWidth: left - 3);
       tp.paint(canvas, Offset(0, y - 7));
     }
     final path = Path();
@@ -113,17 +115,19 @@ class _TrendPainter extends CustomPainter {
     final y = plot.bottom - ((last - lo) / (hi - lo)) * plot.height;
     final x = plot.right;
     canvas.drawCircle(Offset(x, y), 4.5, Paint()..color = color);
-    final caption = TextPainter(
-      text: TextSpan(
-        text: '${last.toStringAsFixed(1)} $unit',
-        style: TextStyle(
-          color: color,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final caption =
+        TextPainter(
+            text: TextSpan(
+              text: '${last.toStringAsFixed(1)} $unit',
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          )
+          ..textDirection = TextDirection.ltr
+          ..layout();
     caption.paint(
       canvas,
       Offset(x - caption.width, math.max(0, y - 20).toDouble()),
@@ -183,10 +187,12 @@ class _LearningPainter extends CustomPainter {
     for (var i = 0; i <= 4; i++) {
       final y = plot.bottom - plot.height * i / 4;
       canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
-      final text = TextPainter(
-        text: TextSpan(text: '${(i * 25)}%', style: style),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final text =
+          TextPainter(
+              text: TextSpan(text: '${(i * 25)}%', style: style),
+            )
+            ..textDirection = TextDirection.ltr
+            ..layout();
       text.paint(canvas, Offset(0, y - 6));
     }
     void series(List<double> values, Color c) {
@@ -218,10 +224,12 @@ class _LearningPainter extends CustomPainter {
     for (var i = 0; i < xs.length; i++) {
       final x =
           plot.left + (xs.length == 1 ? .5 : i / (xs.length - 1)) * plot.width;
-      final text = TextPainter(
-        text: TextSpan(text: '${(xs[i] * 100).round()}%', style: style),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final text =
+          TextPainter(
+              text: TextSpan(text: '${(xs[i] * 100).round()}%', style: style),
+            )
+            ..textDirection = TextDirection.ltr
+            ..layout();
       text.paint(canvas, Offset(x - text.width / 2, plot.bottom + 8));
     }
   }
@@ -286,10 +294,12 @@ class _MetricCurvesPainter extends CustomPainter {
     for (var i = 0; i <= 4; i++) {
       final y = plot.bottom - plot.height * i / 4;
       canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
-      final label = TextPainter(
-        text: TextSpan(text: '${i * 25}%', style: style),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final label =
+          TextPainter(
+              text: TextSpan(text: '${i * 25}%', style: style),
+            )
+            ..textDirection = TextDirection.ltr
+            ..layout();
       label.paint(canvas, Offset(0, y - 6));
     }
     var colorIndex = 0;
@@ -323,10 +333,12 @@ class _MetricCurvesPainter extends CustomPainter {
     for (var i = 0; i < xs.length; i++) {
       final x =
           plot.left + (xs.length == 1 ? .5 : i / (xs.length - 1)) * plot.width;
-      final label = TextPainter(
-        text: TextSpan(text: '${(xs[i] * 100).round()}%', style: style),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final label =
+          TextPainter(
+              text: TextSpan(text: '${(xs[i] * 100).round()}%', style: style),
+            )
+            ..textDirection = TextDirection.ltr
+            ..layout();
       label.paint(canvas, Offset(x - label.width / 2, plot.bottom + 7));
     }
   }

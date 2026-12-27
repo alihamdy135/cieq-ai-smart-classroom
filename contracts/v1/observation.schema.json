@@ -16,6 +16,7 @@
     "gas_module_voltage_v": { "$ref": "#/$defs/measurement", "description": "Voltage before the verified divider; null until the divider ratio is commissioned." },
     "noise_left_dbfs": { "$ref": "#/$defs/measurement" },
     "noise_right_dbfs": { "$ref": "#/$defs/measurement" },
+    "sound_percentage": { "type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "Relative analog sound index; not calibrated dBA and not an RL feature." },
     "motion_recent": { "type": ["boolean", "null"] },
     "occupancy_state": { "enum": ["occupied_recent_motion", "no_recent_motion", "unknown"] },
     "quality": {
@@ -30,7 +31,8 @@
         "gas_index": { "$ref": "#/$defs/quality" },
         "noise_left_dbfs": { "$ref": "#/$defs/quality" },
         "noise_right_dbfs": { "$ref": "#/$defs/quality" },
-        "motion_recent": { "$ref": "#/$defs/quality" }
+        "motion_recent": { "$ref": "#/$defs/quality" },
+        "sound_percentage": { "$ref": "#/$defs/quality" }
       }
     },
     "sensor_metadata": {

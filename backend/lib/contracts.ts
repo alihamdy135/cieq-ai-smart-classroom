@@ -41,6 +41,7 @@ export const ObservationSchema = z.object({
   gas_module_voltage_v: finiteNullable.optional(),
   noise_left_dbfs: finiteNullable,
   noise_right_dbfs: finiteNullable,
+  sound_percentage: z.number().finite().min(0).max(100).nullable().optional(),
   motion_recent: z.boolean().nullable(),
   occupancy_state: z.enum(["occupied_recent_motion", "no_recent_motion", "unknown"]),
   quality: z.object({
@@ -52,6 +53,7 @@ export const ObservationSchema = z.object({
     noise_left_dbfs: quality,
     noise_right_dbfs: quality,
     motion_recent: quality,
+    sound_percentage: quality.optional(),
   }).strict(),
   sensor_metadata: z.record(z.string(), z.object({
     sampled_at: z.string().datetime({ offset: true }),
@@ -159,6 +161,12 @@ export const FeedbackSchema = z.object({
 }).strict()
   .refine((value) => Object.keys(value.dimensions_pct).length > 0 || value.overall_rating_pct !== undefined, "at least one rating is required")
   .refine((value) => (value.target_dimension === undefined) === (value.target_value_pct === undefined), "target_dimension and target_value_pct must be supplied together");
+
+export const TeacherMessageSchema = z.object({
+  message_id: z.string().uuid(),
+  kind: z.enum(["message", "feedback", "status_update"]),
+  text: z.string().trim().min(1).max(2000),
+}).strict();
 
 export const SettingsSchema = z.object({
   temperature_c: z.number().finite().min(16).max(32),

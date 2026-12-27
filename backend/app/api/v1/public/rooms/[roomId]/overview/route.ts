@@ -5,7 +5,6 @@ import { ApiError, errorResponse, enforceRateLimit } from "@/lib/v1";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const PUBLIC_DIMENSIONS = new Set(["thermal", "humidity", "light", "gas", "noise"]);
 const PUBLIC_SENSOR_FIELDS = [
   "temperature_c",
   "humidity_pct",
@@ -16,6 +15,9 @@ const PUBLIC_SENSOR_FIELDS = [
   "gas_adc_raw",
   "noise_left_dbfs",
   "noise_right_dbfs",
+  "sound_percentage",
+  "motion_recent",
+  "occupancy_state",
 ] as const;
 
 function record(value: unknown): Record<string, unknown> {
@@ -37,33 +39,29 @@ function publicEvent(event: Record<string, unknown>) {
     const value = rawQuality[field];
     if (typeof value === "string") quality[field] = value;
   }
-  const rawDimensions = record(payload.dimensions_pct);
-  const dimensions: Record<string, number | null> = {};
-  for (const dimension of PUBLIC_DIMENSIONS) {
-    dimensions[dimension] = numberOrNull(rawDimensions[dimension]);
-  }
-
   const publicObservation: Record<string, unknown> = { quality };
   for (const field of PUBLIC_SENSOR_FIELDS) {
-    publicObservation[field] = numberOrNull(observation[field]);
+    if (field === "motion_recent") {
+      publicObservation[field] = typeof observation[field] === "boolean" ? observation[field] : null;
+    } else if (field === "occupancy_state") {
+      publicObservation[field] = ["occupied_recent_motion", "no_recent_motion", "unknown"].includes(String(observation[field]))
+        ? observation[field]
+        : "unknown";
+    } else {
+      publicObservation[field] = numberOrNull(observation[field]);
+    }
   }
 
   return {
+    event_id: typeof event.event_id === "string" ? event.event_id : "",
     room_id: typeof event.room_id === "string" ? event.room_id : "unknown",
     observed_at: typeof event.observed_at === "string" ? event.observed_at : null,
     source: typeof event.source === "string" ? event.source : "unknown",
     payload: {
       observation: publicObservation,
-      score_pct: numberOrNull(payload.score_pct),
-      score_coverage_pct: numberOrNull(payload.score_coverage_pct) ?? 0,
-      dimensions_pct: dimensions,
-      allowed_action: Array.isArray(payload.allowed_action) ? payload.allowed_action : null,
-      policy_proposal: Array.isArray(payload.policy_proposal) ? payload.policy_proposal : null,
       actual_action: Array.isArray(payload.actual_action) ? payload.actual_action : null,
       actual_window_states: Array.isArray(payload.actual_window_states) ? payload.actual_window_states : null,
-      mode: typeof payload.mode === "string" ? payload.mode : "unknown",
-      inference_latency_ms: numberOrNull(payload.inference_latency_ms),
-      model_version: typeof payload.model_version === "string" ? payload.model_version : null,
+      servo_commanded_angles_deg: Array.isArray(payload.servo_commanded_angles_deg) ? payload.servo_commanded_angles_deg : null,
     },
   };
 }
@@ -83,12 +81,22 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
     const events = db.collection("events");
     const latestEvent = await events.find({ room_id: roomId, event_type: "telemetry" })
       .sort({ observed_at: -1, event_id: -1 }).limit(1).next();
-    const historyFloor = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const url = new URL(request.url);
+    const requestedFrom = url.searchParams.get("from");
+    const requestedTo = url.searchParams.get("to");
+    const parsedFrom = requestedFrom ? Date.parse(requestedFrom) : Date.now() - 24 * 60 * 60 * 1000;
+    const parsedTo = requestedTo ? Date.parse(requestedTo) : Date.now();
+    if (!Number.isFinite(parsedFrom) || !Number.isFinite(parsedTo) || parsedFrom > parsedTo) {
+      throw new ApiError(422, "invalid_range", "from and to must be an ordered ISO-8601 time range.");
+    }
+    if (parsedTo - parsedFrom > 7 * 24 * 60 * 60 * 1000) {
+      throw new ApiError(422, "range_too_large", "Public history is limited to seven days per request.");
+    }
     const recentEvents = await events.find({
       room_id: roomId,
       event_type: "telemetry",
-      observed_at: { $gte: historyFloor },
-    }).sort({ observed_at: -1, event_id: -1 }).limit(24).toArray();
+      observed_at: { $gte: new Date(parsedFrom).toISOString(), $lte: new Date(parsedTo).toISOString() },
+    }).sort({ observed_at: -1, event_id: -1 }).limit(100).toArray();
 
     const latest = latestEvent ? publicEvent(latestEvent) : null;
     const observed = latest?.observed_at ? Date.parse(latest.observed_at) : Number.NaN;
@@ -106,16 +114,22 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
           { projection: { mode: 1, actual_action: 1, actual_window_states: 1, servo_commanded_angles_deg: 1 } },
         )
       : null;
+    const notificationEvents = await db.collection("notifications")
+      .find({ room_id: roomId })
+      .sort({ observed_at: -1, notification_id: -1 })
+      .limit(50)
+      .project({ _id: 0, notification_id: 1, code: 1, status: 1, severity: 1, message: 1, observed_at: 1 })
+      .toArray();
     const lastSeen = device?.last_seen_at ? new Date(device.last_seen_at) : null;
     return apiResponse({
       room_id: roomId,
       latest: latest ? { item: latest, stale: !Number.isFinite(observed) || Date.now() - observed > 90_000 } : null,
-      items: items.slice(0, 24),
+      items: items.slice(0, 100),
+      notifications: notificationEvents,
       device: {
         online: lastSeen !== null && Date.now() - lastSeen.getTime() <= 90_000,
         last_contact_at: lastSeen?.toISOString() || null,
         last_ack_at: device?.last_ack_at ? new Date(device.last_ack_at).toISOString() : null,
-        mode: state?.mode || latest?.payload.mode || "shadow",
         actual_action: state?.actual_action || latest?.payload.actual_action || null,
         actual_window_states: state?.actual_window_states || latest?.payload.actual_window_states || null,
         servo_commanded_angles_deg: state?.servo_commanded_angles_deg || null,

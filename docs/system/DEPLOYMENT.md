@@ -22,11 +22,36 @@ No current deployment URL or database write is verified by this implementation r
 
 ## Firebase Hosting and Android
 
-The room-001 guest web view is built with `--dart-define=CIEQ_PUBLIC_GUEST=true`, `--dart-define=CIEQ_PUBLIC_ROOM_ID=room-001`, `--dart-define=CIEQ_MODE=live`, and the reviewed `CIEQ_API_BASE_URL`. It does not initialize Firebase Auth. The full classroom dashboard remains visible offline and caches the last sanitized overview locally; cached values are read-only. The Controls tab is enabled only while the API reports a fresh Pi heartbeat. It can send only short-lived manual/safe/shadow requests to the configured public room. Automatic mode stays blocked, and Pi-side local manual arming and hardware interlocks remain mandatory. Set Vercel `CIEQ_PUBLIC_ROOM_ID` to the one room intended for public display, and set `APP_ORIGINS` to the exact Firebase Hosting origins.
+The room-001 guest web view is built with `--dart-define=CIEQ_PUBLIC_GUEST=true`, `--dart-define=CIEQ_PUBLIC_ROOM_ID=room-001`, `--dart-define=CIEQ_MODE=live`, and the reviewed `CIEQ_API_BASE_URL`. Classroom viewing is public and read-only. Firebase client initialization is used only for the separately authenticated teacher-message page. The dashboard caches the last sanitized overview locally and marks cached readings stale/offline. Its navigation is Dashboard, History, Notifications, Teacher Messages, and System Status; no public actuator controls or preference editors are present. Set Vercel `CIEQ_PUBLIC_ROOM_ID` to `room-001`, and set `APP_ORIGINS` to the exact Firebase Hosting origins.
 
-For the Vercel API production domain to serve these public routes, Vercel Authentication must leave production deployments public while previews remain protected. Public endpoints are room-scoped and rate-limited. The overview returns sanitized sensor values and output state; the command endpoint rejects offline Pi requests and auto mode. Review the exposed fields and public manual-control behavior before production release. Publish `app/mobile/build/web` through Firebase Hosting only after the API deployment is ready. The workflow includes PR preview and gated main deployment.
+For the Vercel API production domain to serve the public overview, production deployment access must allow the public room-scoped GET while preview deployments remain protected. The overview is rate-limited and returns sanitized sensor values and output reports. Teacher messages remain protected by Firebase authentication and room ACL. Publish `app/mobile/build/web` through Firebase Hosting only after checking that the API route and MongoDB deployment are live. The workflow includes PR preview and gated main deployment.
 
-The CI workflow builds an Android APK artifact; this is not Play Store publication. Verify Android signing and client configuration separately before distributing it. The APK must use the same tested API and Firebase project as the preview.
+Manual Hosting update after reviewing the release:
+
+```bash
+cd app/mobile
+flutter pub get
+flutter build web --release \
+  --dart-define=CIEQ_MODE=live \
+  --dart-define=CIEQ_PUBLIC_GUEST=true \
+  --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 \
+  --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api
+cd ../..
+firebase deploy --only hosting --project cieq-ai-smart-classroom
+```
+
+The Android test APK uses the same public room view and API base:
+
+```bash
+cd app/mobile
+flutter build apk --release \
+  --dart-define=CIEQ_MODE=live \
+  --dart-define=CIEQ_PUBLIC_GUEST=true \
+  --dart-define=CIEQ_PUBLIC_ROOM_ID=room-001 \
+  --dart-define=CIEQ_API_BASE_URL=https://cieq-ai-backend.vercel.app/api
+```
+
+The CI workflow uploads `app-release.apk`; it is not Play Store publication. Current Android Gradle config signs the test release with the debug key. Configure an owner-managed release key separately before store distribution.
 
 ## Pi release and rollback
 

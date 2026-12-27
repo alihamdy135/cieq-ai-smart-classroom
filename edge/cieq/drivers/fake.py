@@ -12,14 +12,14 @@ class FakeSensors:
         self.readings = {
             "temperature_c": 24.2, "humidity_pct": None, "pressure_hpa": 1012.0,
             "light_lux": 410.0, "gas_index": None, "gas_adc_raw": None, "gas_adc_voltage_v": None,
-            "noise_left_dbfs": -36.0, "noise_right_dbfs": -39.0, "motion_recent": True,
+            "noise_left_dbfs": -36.0, "noise_right_dbfs": -39.0, "sound_percentage": 20.0, "motion_recent": True,
             **(readings or {}),
         }
 
     def sample(self) -> dict[str, Any]:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        # Preserve the frozen eight-field quality contract. Raw ADC diagnostics
-        # are optional observation values and do not introduce quality keys.
+        # The frozen RL fields remain intact; the physical analog sound index is
+        # an optional application field and is not substituted for dBFS.
         quality_fields = (
             "temperature_c", "humidity_pct", "pressure_hpa", "light_lux",
             "gas_index", "noise_left_dbfs", "noise_right_dbfs", "motion_recent",
@@ -28,6 +28,7 @@ class FakeSensors:
             key: "ok" if self.readings.get(key) is not None else "missing"
             for key in quality_fields
         }
+        quality["sound_percentage"] = "ok" if self.readings.get("sound_percentage") is not None else "missing"
         if self.readings.get("gas_index") is None:
             quality["gas_index"] = "uncalibrated"
         metadata = {key: {"sampled_at": now, "age_ms": 0, "calibration_version": None, "source": "deterministic_test_fixture"} for key in quality}

@@ -1,28 +1,34 @@
 # Integration report
 
-## Implemented in the integration worktree
+## Implemented software changes
 
-- Four-action order remains `[fan, light, window1, window2]`; the 41-feature order is unchanged. Agent A package `cieq-full-control-ppo-seed42-v1.1.0` loads only for shadow inference. The manifest reports `safety_gate_passed: false`, no selected model, no physical approval, and automatic outputs disabled. Artifact executability does not approve its use for physical control.
-- BMP280, BH1750, ADS1115/MQ-135, PIR and ALSA microphone input stay in the sensor layer. MQ values use a ten-sample median and only become a relative 0–100 index after divider verification. Missing values remain null and retain quality flags.
-- GPIO27 and GPIO22 relay outputs and GPIO13/GPIO26 servos have separate readiness gates, power checks, polarity and interface checks, bounded dwell, fail-inactive relay startup, and explicit interactive supervised tests.
-- Environmental arbitration combines heat, low illuminance, relative gas index, PIR occupancy/grace, teacher occupancy override, raw policy proposals and per-output availability. Noise only creates notifications.
-- Edge events preserve raw model action, safety-filtered action, blocked bits, availability, latency, model version, actual GPIO acknowledgement, and unconfirmed servo position separately. Transition-based alert events are persisted to SQLite/outbox and sync over authenticated HTTPS into MongoDB `notifications`.
-- Flutter manual controls now include the fan, strip and two windows; the dashboard exposes their action trace and the 41-feature model metadata; room settings include occupancy override.
-- API manual action validation and command acknowledgements accept the four-output vector. Relay acknowledgements describe GPIO command state only, not proof the load worked. Window state stays unknown without feedback.
+- Added a local condition controller that keeps the frozen four-action vector `[fan, light, window1, window2]` and generates bounded deterministic proposals from the attached temperature, MQ-135, illuminance, PIR, and sound rules. Model inference remains a separate shadow proposal.
+- Updated the Pi sensor profile to use BMP280, BH1750, ADS1115 A0 for MQ-135, ADS1115 A1 for the analog sound sensor, and PIR BCM17. GPIO targets are now fan BCM22, LED BCM27, and servos BCM12/16. Readiness flags remain false and output driver initialization stays gated.
+- Added relative sound index to the observation schema and simulated fixture. It is not added to Agent A's feature vector. The MQ-135 stays relative 0–100 and its model feature preprocessing is unchanged.
+- Public room-001 overview now returns sound index, motion/occupancy, recent sanitized notifications, and current device state. The public command route was removed from the feature tree. The read-only Flutter screen merges device-reported output state and displays an offline connection warning.
+- Added authenticated teacher message routes and a Flutter teacher-message screen. The API checks Firebase identity and room access and stores messages in MongoDB; messages have no hardware side effect and cannot be submitted offline.
+- Updated API, system, Pi and hardware reports to match the final profile and state actual evidence limits.
 
-## Not verified
+## Safety and release state
 
-| Path | Evidence/status |
+The policy manifest and 41 feature contract were not modified. The policy remains shadow-only and does not select physical actions. Deterministic proposals are recorded separately from safety-filtered requests and acknowledgements. No output was actuated. The current example config leaves divider, relay, supply, and servo endpoint verification false, so no physical path is ready.
+
+## Evidence status
+
+| Integration path | Result |
 |---|---|
-| Four-output schema and Python tests | `python3 -m compileall -q edge/cieq ml/rl` and `python3 -m unittest discover -s edge/tests -q`: passed (29 tests) |
-| Agent A model and edge preprocessor | All 1,000 supplied vectors: zero action mismatches; max logit absolute error `2.2249e-7`; max edge feature-vector error `0.0` |
-| Flutter source formatting | Dart formatter passed on the four changed Dart files; analyzer/build blocked by read-only Flutter SDK and Dart state paths |
-| Backend test/build | Not run: backend dependencies are absent and offline npm cache has no package metadata; package-lock generation blocked without registry access |
-| Device transport | Authenticated HTTPS batches and bounded command/config polling |
-| Pi wiring, relay module, supplies, undervoltage | Not verified; Pi SSH socket could not be opened from this executor |
-| Actual sensor measurements / combined operation | Not tested here |
-| RL model | `cieq-full-control-ppo-seed42-v1.1.0` loads and can run in shadow. The release safety gate failed; no policy is selected or approved for physical automatic actuation |
-| MongoDB live writes / Vercel deployment | Not run by this change; production backend previously audited as legacy, not the v1 integration API |
-| Firebase Hosting deployment / APK | Not run by this change; deployment still requires passing CI and owner-controlled release credentials/approval |
+| Edge deterministic conditions / SQLite event generation | Passed: 34 Python tests, Python compile, mock sound test, and simulated SQLite event sample |
+| Edge physical sensor reads | Not run; Pi was not reachable from this workspace |
+| Relay/servo output test | Not run; requires supervised onsite testing and verified power/wiring |
+| Public Vercel overview / MongoDB | Code route updated locally; live production endpoint and DB were not queried or written |
+| Teacher Firebase auth and MongoDB message write | Code path implemented; no live test account/token or DB write was used |
+| Flutter rendering | Dart analysis completed with informational lints only; release web build passed. Widget test startup was blocked because sandbox permissions deny a localhost socket bind |
+| Firebase Hosting | Not deployed by this change |
 
-Keep mode in shadow. Do not set the local physical-output gates until power, wiring, relay polarity/interface, calibration, servo endpoints and supervised tests have passed. The full connection is not yet verified end-to-end.
+## Remaining blockers
+
+1. Confirm the actual Pi pins and ADC dividers on the board. The attached GPIO table supersedes older profile pins.
+2. Run sensor-only physical tests and save output logs. Calibrate gas and sound channels without exposing ADC inputs above their safe limits.
+3. Onsite, check active undervoltage and relay input compatibility/polarity. Only then run individually supervised unloaded output checks.
+4. Push this implementation branch and inspect CI results. Confirm the Vercel production deployment actually contains the required routes and MongoDB indexes.
+5. Deploy Flutter Hosting only after reviewing the built preview. Verify live room-001 display while the Pi is online and cached stale state while it is offline.

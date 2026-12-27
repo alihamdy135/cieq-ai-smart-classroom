@@ -1,25 +1,31 @@
 # Hardware test report
 
-Report date: 2026-12-25. This report records evidence available to the integration session; it does not infer a pass from the user's statement that earlier individual sensor and servo tests were completed.
+Report date: 2026-12-27. This is the evidence available to the current integration session. No Pi shell, attached hardware, or supervised actuator station was accessible, so the table records unverified checks without inventing measurements.
 
-## Static and software checks
+## Target profile from the attached brief
 
-| Component/check | Software path | Result in this session |
-|---|---|---|
-| I2C bus / BMP280 / BH1750 / ADS1115 | `cieq test-i2c`, `cieq test-sensor ... --physical` | Not run on Pi; SSH socket unavailable to executor |
-| MQ-135 | ADS voltage, divider ratio, 10-sample rolling median, 0.250–0.600 V relative scale | Implemented; no divider or physical voltage evidence, remains unavailable/uncalibrated |
-| PIR | Motion history and configurable vacancy grace | Implemented; no physical motion test |
-| Microphone | ALSA capture and dBFS reduction in memory | Implemented; actual ALSA/INMP441 source not verified |
-| Fan relay IN1 / GPIO27 | Fail-inactive GPIO output with per-channel polarity/interface/supply gates | Implemented; not physically toggled |
-| LED Strip relay IN2 / GPIO22 | Fail-inactive GPIO output with per-channel polarity/interface/supply gates | Implemented; not physically toggled |
-| Servo 1 / GPIO13 | Clamped measured-angle output and dwell interlock | Implemented; no endpoint or movement evidence |
-| Servo 2 / GPIO26 | Clamped measured-angle output and dwell interlock | Implemented; no endpoint or movement evidence |
-| Both servos together | `cieq test-actuator both-windows --target open --unloaded --confirm-physical` | Not run |
-| Combined sensors + all four outputs | `cieq test-system --confirm-physical` | Not run; refuses unless all readiness flags are verified |
-| Active undervoltage check | `vcgencmd get_throttled` before output initialization/action | Not available in this session; must pass on Pi before output testing |
+| Component | Expected connection | Software test | Actual result |
+|---|---|---|---|
+| BMP280 | I2C `0x76` | `python -m edge.cieq test-sensor bmp280 --physical` | Not run; no measured temperature/pressure |
+| BH1750 | I2C `0x23` | `python -m edge.cieq test-sensor bh1750 --physical` | Not run; no measured lux |
+| ADS1115 | I2C `0x48` | `python -m edge.cieq test-sensor ads1115 --physical` | Not run; no ADC values |
+| MQ-135 | ADS1115 A0 with verified divider | `python -m edge.cieq test-sensor mq135 --physical` | Not run; divider/direction and response not verified |
+| Analog sound module | ADS1115 A1 with verified divider | `python -m edge.cieq test-sensor sound --physical` | Not run; no calibrated relative index |
+| PIR | BCM17, physical 11 | `python -m edge.cieq test-sensor pir --physical` | Not run; no motion sample |
+| Fan relay IN1 | BCM22, physical 15 | supervised fan test | Not run; interface, polarity, supply, and load unverified |
+| LED strip relay IN2 | BCM27, physical 13 | supervised light test | Not run; interface, polarity, supply, and load unverified |
+| Servo 1 | BCM12, physical 32 | supervised unloaded window 1 test | Not run; prior results for older GPIO assignments do not establish this pin |
+| Servo 2 | BCM16, physical 36 | supervised unloaded window 2 test | Not run; prior results for older GPIO assignments do not establish this pin |
+| Both servos | BCM12 and BCM16 | supervised `both-windows` test | Not run |
+| Combined sensors and actuators | All listed paths | `python -m edge.cieq test-system --confirm-physical` | Not run |
+| Pi power | `vcgencmd get_throttled` | checked before output initialization | Not available; active undervoltage status unknown |
 
-## Hardware evidence
+## Software and power interlocks
 
-No measured temperature, pressure, lux, ADC voltage, gas response, noise, PIR state, relay state, power rail, or servo movement is recorded here. No physical output was actuated by this session. The example config keeps relay polarity and 3.3 V compatibility false, external load supplies false, MQ divider false, and servo endpoints/power false. Physical output availability is consequently false until an on-site supervised operator verifies and records each property.
+The example config leaves relay polarity, relay interface compatibility, external fan/light supplies, ADC dividers, servo power, and servo endpoint values unverified. Output availability therefore remains false. The code refuses physical output initialization unless the operator opts in, the supervised confirmation matches, the Pi power check has no active undervoltage, and each output's readiness fields are set in the protected local configuration.
 
-The original hardware test result logs from the user's earlier test session were not attached as files. Add the actual raw CLI output and measured values to this report after the Pi is reachable; do not replace missing measurements with sample values.
+Use externally rated supplies for fan, LED strip, and servos. Do not power loads from Pi GPIO. Confirm the relay board accepts 3.3 V logic and check polarity with loads disconnected. Measure servo endpoints with the horns/linkages unloaded before any supervised movement. Keep a local power disconnect available. Never infer physical fan/strip operation from GPIO state or window position from commanded angle.
+
+## Evidence to append onsite
+
+Save the actual command output, timestamp, device path, sensor value, quality flag, supply notes, and pass/fail outcome for each check above. Do not paste Wi-Fi passwords or tokens into logs. The present report has no physical measurements and no physical pass claims.

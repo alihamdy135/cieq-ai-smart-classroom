@@ -14,6 +14,7 @@ class TelemetryReading {
     this.gasAdcRaw,
     required this.noiseLeftDbfs,
     required this.noiseRightDbfs,
+    this.soundPercentage,
     required this.motionRecent,
     required this.occupancyState,
     required this.quality,
@@ -45,6 +46,7 @@ class TelemetryReading {
   final int? gasAdcRaw;
   final double? noiseLeftDbfs;
   final double? noiseRightDbfs;
+  final double? soundPercentage;
   final bool? motionRecent;
   final String occupancyState;
   final Map<String, String> quality;
@@ -135,6 +137,7 @@ class TelemetryReading {
           : null,
       noiseLeftDbfs: _number(observation['noise_left_dbfs']),
       noiseRightDbfs: _number(observation['noise_right_dbfs']),
+      soundPercentage: _number(observation['sound_percentage']),
       motionRecent:
           motion ??
           (json['occupied'] is bool ? json['occupied'] as bool : null),
@@ -179,6 +182,7 @@ class TelemetryReading {
         'gas_module_voltage_v': gasModuleVoltageV,
         'noise_left_dbfs': noiseLeftDbfs,
         'noise_right_dbfs': noiseRightDbfs,
+        'sound_percentage': soundPercentage,
         'motion_recent': motionRecent,
         'occupancy_state': occupancyState,
         'quality': quality,

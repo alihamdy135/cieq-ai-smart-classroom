@@ -25,25 +25,24 @@ const _publicGuest = bool.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!_publicGuest) {
-    try {
-      final options = DefaultFirebaseOptions.currentPlatform;
-      if (options.projectId.isNotEmpty && options.apiKey.isNotEmpty) {
-        await Firebase.initializeApp(options: options);
-        const emulatorHost = String.fromEnvironment('CIEQ_AUTH_EMULATOR_HOST');
-        if (emulatorHost.isNotEmpty) {
-          FirebaseAuth.instance.useAuthEmulator(
-            emulatorHost,
-            const int.fromEnvironment(
-              'CIEQ_AUTH_EMULATOR_PORT',
-              defaultValue: 9099,
-            ),
-          );
-        }
+  try {
+    final options = DefaultFirebaseOptions.currentPlatform;
+    if (Firebase.apps.isEmpty && options.projectId.isNotEmpty && options.apiKey.isNotEmpty) {
+      await Firebase.initializeApp(options: options);
+      const emulatorHost = String.fromEnvironment('CIEQ_AUTH_EMULATOR_HOST');
+      if (emulatorHost.isNotEmpty) {
+        FirebaseAuth.instance.useAuthEmulator(
+          emulatorHost,
+          const int.fromEnvironment(
+            'CIEQ_AUTH_EMULATOR_PORT',
+            defaultValue: 9099,
+          ),
+        );
       }
-    } catch (_) {
-      // The auth gate shows setup/sign-in state; no unauthenticated live data is fabricated.
     }
+  } catch (_) {
+    // Anonymous dashboard viewing remains available when auth initialization fails.
+    // Teacher messages remain gated on Firebase Auth and room authorization.
   }
   runApp(const CieqApp());
 }
