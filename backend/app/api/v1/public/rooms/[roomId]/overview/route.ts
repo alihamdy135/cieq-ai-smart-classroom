@@ -117,7 +117,7 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
       { projection: { device_id: 1, last_seen_at: 1, last_ack_at: 1, last_command_status: 1, last_command_note: 1 } },
     );
     const notificationEvents = await db.collection("notifications")
-      .find({ room_id: roomId })
+      .find({ room_id: roomId, device_id: deviceId, source: "physical" })
       .sort({ observed_at: -1, notification_id: -1 })
       .limit(50)
       .project({ _id: 0, notification_id: 1, code: 1, status: 1, severity: 1, message: 1, observed_at: 1 })

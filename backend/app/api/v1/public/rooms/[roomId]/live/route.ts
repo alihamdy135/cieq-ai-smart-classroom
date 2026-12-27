@@ -100,17 +100,18 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
     }
 
     const notificationsCollection = db.collection("notifications");
+    const notificationScope = { room_id: roomId, device_id: deviceId, source: "physical" };
     let notificationItems: Document[];
     let notificationsHasMore = false;
     if (notificationCursor) {
-      const page = await notificationsCollection.find({ room_id: roomId, $or: [
+      const page = await notificationsCollection.find({ ...notificationScope, $or: [
         { observed_at: { $gt: new Date(notificationCursor.at) } },
         { observed_at: new Date(notificationCursor.at), notification_id: { $gt: notificationCursor.id } },
       ] }).sort({ observed_at: 1, notification_id: 1 }).limit(101).toArray();
       notificationsHasMore = page.length > 100;
       notificationItems = notificationsHasMore ? page.slice(0, 100) : page;
     } else {
-      notificationItems = (await notificationsCollection.find({ room_id: roomId })
+      notificationItems = (await notificationsCollection.find(notificationScope)
         .sort({ observed_at: -1, notification_id: -1 }).limit(50).toArray()).reverse();
     }
 
