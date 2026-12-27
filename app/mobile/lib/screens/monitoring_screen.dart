@@ -294,5 +294,3 @@ String _binary(bool? value) => value == null
     : value
     ? 'ON'
     : 'OFF';
-String _window(List<String> states, int index) =>
-    states.length <= index ? 'Unknown' : states[index].toUpperCase();
