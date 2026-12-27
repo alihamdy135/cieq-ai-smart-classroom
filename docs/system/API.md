@@ -8,6 +8,8 @@ The Next.js App Router API is in `backend/`. It uses Firebase ID tokens and Mong
 |---|---|---|
 | `GET /api/v1/health` | Public | API liveness |
 | `GET /api/v1/public/rooms/{roomId}/overview` | Public, configured room only | Sanitized latest sensor values, bounded history, notifications, heartbeat freshness, and device output reports |
+| `GET /api/v1/public/rooms/{roomId}/live` | Public, configured room only | Lightweight latest physical sample plus incremental telemetry and Pi notification cursors; poll at 2 seconds or slower |
+| `GET /api/v1/public/rooms/{roomId}/history` | Public, configured room only | Separate bounded historical request with a 1m–7d window, raw cursor pages, or timestamp-preserving downsampling |
 | `GET /api/v1/rooms` | Firebase teacher/admin | List assigned rooms |
 | `GET /api/v1/rooms/{roomId}/latest` | Firebase teacher/admin + room ACL | Latest event and stale flag |
 | `GET /api/v1/rooms/{roomId}/history` | Firebase teacher/admin + room ACL | Bounded history with date filters |
@@ -21,6 +23,10 @@ Existing authenticated preference, command, feedback, model and device routes re
 ## Public overview response
 
 The Flutter web build calls `GET https://cieq-ai-backend.vercel.app/api/v1/public/rooms/room-001/overview`. It sends no device credential. The server limits access to `CIEQ_PUBLIC_ROOM_ID` (default `room-001`) and returns sanitized records:
+
+The high-frequency dashboard uses `GET /api/v1/public/rooms/room-001/live` every 2 seconds. It sends only cursor timestamps and IDs after the first response, limits each delta to 100 records, and deduplicates by event/notification ID. This request remains read-only and only projects `CIEQ_DEVICE_ID` (default `cieq-pi-001`) with `source: physical`. History loads separately from `/history`, with up to 100 raw rows per page or up to 1,200 downsample buckets over a maximum seven-day interval. Downsampling selects real stored events; it does not synthesize values.
+
+Each returned physical sample can include the server `received_at` time, `clock_synced`, and `server_delivery_latency_ms`. The browser measures observed-to-app age only when the Pi says its UTC clock is synchronized. This is an observed delivery-age measure, not a guarantee of sensor-to-browser latency. The UI shows a rolling median and P95 from values actually received in the open app session.
 
 ```json
 {

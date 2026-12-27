@@ -30,6 +30,12 @@ class TelemetryReading {
     required this.modelVersion,
     this.stale = false,
     this.teacherRatingPct,
+    this.receivedAt,
+    this.clockSynced = false,
+    this.serverDeliveryLatencyMs,
+    this.physicalOutputsEnabled,
+    this.controllerRunning,
+    this.motionSemantics,
   });
 
   final String roomId;
@@ -62,6 +68,12 @@ class TelemetryReading {
   final String? modelVersion;
   final bool stale;
   final double? teacherRatingPct;
+  final DateTime? receivedAt;
+  final bool clockSynced;
+  final double? serverDeliveryLatencyMs;
+  final bool? physicalOutputsEnabled;
+  final bool? controllerRunning;
+  final String? motionSemantics;
 
   bool get isSimulated => source == 'simulated';
   bool get hasPhysicalSource => source == 'physical';
@@ -74,6 +86,16 @@ class TelemetryReading {
       ? actualAction[1] == null
             ? null
             : actualAction[1] == 1
+      : null;
+  bool? get window1CommandedOpen => actualAction.length == 4
+      ? actualAction[2] == null
+            ? null
+            : actualAction[2] == 1
+      : null;
+  bool? get window2CommandedOpen => actualAction.length == 4
+      ? actualAction[3] == null
+            ? null
+            : actualAction[3] == 1
       : null;
 
   factory TelemetryReading.fromJson(Map<String, dynamic> json) {
@@ -161,6 +183,16 @@ class TelemetryReading {
           json['modelVersion']?.toString(),
       stale: json['_stale'] == true,
       teacherRatingPct: _number(payload['teacher_rating_pct']),
+      receivedAt: DateTime.tryParse(json['received_at']?.toString() ?? '')?.toLocal(),
+      clockSynced: json['clock_synced'] == true,
+      serverDeliveryLatencyMs: _number(json['server_delivery_latency_ms']),
+      physicalOutputsEnabled: payload['physical_outputs_enabled'] is bool
+          ? payload['physical_outputs_enabled'] as bool
+          : null,
+      controllerRunning: payload['controller_running'] is bool
+          ? payload['controller_running'] as bool
+          : null,
+      motionSemantics: payload['motion_semantics']?.toString(),
     );
   }
 
@@ -169,6 +201,9 @@ class TelemetryReading {
     'room_id': roomId,
     'event_id': eventId,
     'observed_at': recordedAt?.toUtc().toIso8601String(),
+    'received_at': receivedAt?.toUtc().toIso8601String(),
+    'clock_synced': clockSynced,
+    'server_delivery_latency_ms': serverDeliveryLatencyMs,
     'source': source,
     'payload': {
       'observation': {
@@ -196,6 +231,9 @@ class TelemetryReading {
       'mode': mode,
       'actual_action': actualAction,
       'actual_window_states': actualWindowStates,
+      'physical_outputs_enabled': physicalOutputsEnabled,
+      'controller_running': controllerRunning,
+      'motion_semantics': motionSemantics,
       'model_version': modelVersion,
       '_stale': stale,
       'teacher_rating_pct': teacherRatingPct,
@@ -290,6 +328,11 @@ class TelemetryReading {
     mode: 'unknown',
     stale: true,
   );
+}
+
+String formatTimestampMillis(DateTime? value) {
+  if (value == null) return 'Unavailable';
+  return value.toLocal().toIso8601String().replaceFirst('T', ' ');
 }
 
 Map<String, dynamic> _map(dynamic value) =>

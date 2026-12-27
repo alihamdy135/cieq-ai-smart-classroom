@@ -360,6 +360,133 @@ class RocChart extends StatelessWidget {
   );
 }
 
+class TimeSeriesPoint {
+  const TimeSeriesPoint(this.at, this.value);
+  final DateTime at;
+  final double? value;
+}
+
+/// Timestamp-scaled chart. Null samples break the line and are never filled.
+class LiveTimelineChart extends StatelessWidget {
+  const LiveTimelineChart({
+    super.key,
+    required this.points,
+    required this.start,
+    required this.end,
+    required this.unit,
+    required this.color,
+    this.binary = false,
+    this.height = 178,
+  });
+  final List<TimeSeriesPoint> points;
+  final DateTime start;
+  final DateTime end;
+  final String unit;
+  final Color color;
+  final bool binary;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: height,
+    width: double.infinity,
+    child: CustomPaint(
+      painter: _LiveTimelinePainter(
+        points,
+        start,
+        end,
+        unit,
+        color,
+        binary,
+        Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+}
+
+class _LiveTimelinePainter extends CustomPainter {
+  _LiveTimelinePainter(this.points, this.start, this.end, this.unit, this.color, this.binary, this.labelColor);
+  final List<TimeSeriesPoint> points;
+  final DateTime start, end;
+  final String unit;
+  final Color color, labelColor;
+  final bool binary;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const left = 45.0, right = 10.0, top = 12.0, bottom = 28.0;
+    final plot = Rect.fromLTRB(left, top, size.width - right, size.height - bottom);
+    if (plot.width <= 0 || plot.height <= 0) return;
+    final valid = points.where((p) => p.value != null && p.at.isAfter(start.subtract(const Duration(milliseconds: 1))) && p.at.isBefore(end.add(const Duration(milliseconds: 1)))).toList();
+    double low = binary ? 0 : 0;
+    double high = binary ? 1 : 1;
+    if (!binary && valid.isNotEmpty) {
+      low = valid.map((p) => p.value!).reduce((a, b) => math.min(a, b).toDouble());
+      high = valid.map((p) => p.value!).reduce((a, b) => math.max(a, b).toDouble());
+      final pad = math.max((high - low) * .12, .5).toDouble();
+      low -= pad;
+      high += pad;
+    }
+    final grid = Paint()..color = chartGrid..strokeWidth = 1;
+    final style = TextStyle(color: labelColor, fontSize: 9);
+    for (var i = 0; i <= 3; i++) {
+      final y = plot.bottom - plot.height * i / 3;
+      canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
+      final label = binary ? (i >= 2 ? 'ON' : i == 0 ? 'OFF' : '') : (high - (high - low) * i / 3).toStringAsFixed(1);
+      if (label.isNotEmpty) {
+        final tp = TextPainter(text: TextSpan(text: label, style: style), textDirection: TextDirection.ltr)..layout(maxWidth: left - 3);
+        tp.paint(canvas, Offset(0, y - 6));
+      }
+    }
+    for (var i = 0; i <= 2; i++) {
+      final x = plot.left + plot.width * i / 2;
+      canvas.drawLine(Offset(x, plot.top), Offset(x, plot.bottom), grid);
+      final at = start.add(Duration(milliseconds: ((end.difference(start).inMilliseconds) * i / 2).round())).toLocal();
+      final label = '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}:${at.second.toString().padLeft(2, '0')}';
+      final tp = TextPainter(text: TextSpan(text: label, style: style), textDirection: TextDirection.ltr)..layout();
+      tp.paint(canvas, Offset(x - tp.width / 2, plot.bottom + 8));
+    }
+    if (valid.isEmpty) {
+      final tp = TextPainter(text: TextSpan(text: 'No valid samples in this range', style: style), textDirection: TextDirection.ltr)..layout();
+      tp.paint(canvas, Offset(plot.center.dx - tp.width / 2, plot.center.dy - 6));
+      return;
+    }
+    Offset position(TimeSeriesPoint p) {
+      final fraction = end.isAfter(start) ? p.at.difference(start).inMicroseconds / end.difference(start).inMicroseconds : 1.0;
+      final yValue = (p.value!.clamp(low, high).toDouble() - low) / (high - low == 0 ? 1 : high - low);
+      return Offset(plot.left + fraction.clamp(0, 1).toDouble() * plot.width, plot.bottom - yValue * plot.height);
+    }
+    final path = Path();
+    var hasPath = false;
+    Offset? previous;
+    for (final point in points) {
+      if (!point.at.isAfter(start.subtract(const Duration(milliseconds: 1))) || !point.at.isBefore(end.add(const Duration(milliseconds: 1)))) continue;
+      if (point.value == null) { previous = null; hasPath = false; continue; }
+      final current = position(point);
+      if (previous == null) {
+        path.moveTo(current.dx, current.dy);
+        hasPath = true;
+      } else if (binary) {
+        path.lineTo(current.dx, previous.dy);
+        path.lineTo(current.dx, current.dy);
+      } else {
+        path.lineTo(current.dx, current.dy);
+      }
+      canvas.drawCircle(current, 2.5, Paint()..color = color);
+      previous = current;
+    }
+    if (hasPath) canvas.drawPath(path, Paint()..color = color..strokeWidth = 2..style = PaintingStyle.stroke..strokeCap = StrokeCap.round);
+    final last = valid.last;
+    final point = position(last);
+    final valueText = binary ? (last.value! >= .5 ? 'ON' : 'OFF') : '${last.value!.toStringAsFixed(1)} $unit';
+    final caption = TextPainter(text: TextSpan(text: valueText, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 10)), textDirection: TextDirection.ltr)..layout();
+    caption.paint(canvas, Offset((point.dx - caption.width).clamp(plot.left, plot.right - caption.width).toDouble(), (point.dy - 19).clamp(plot.top, plot.bottom).toDouble()));
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiveTimelinePainter oldDelegate) => oldDelegate.points != points || oldDelegate.start != start || oldDelegate.end != end || oldDelegate.color != color || oldDelegate.binary != binary;
+}
+
 class _RocPainter extends CustomPainter {
   _RocPainter(this.curves);
   final Map<String, dynamic> curves;

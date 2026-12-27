@@ -56,12 +56,17 @@ function publicEvent(event: Record<string, unknown>) {
     event_id: typeof event.event_id === "string" ? event.event_id : "",
     room_id: typeof event.room_id === "string" ? event.room_id : "unknown",
     observed_at: typeof event.observed_at === "string" ? event.observed_at : null,
+    received_at: event.received_at instanceof Date ? event.received_at.toISOString() : typeof event.received_at === "string" ? event.received_at : null,
+    clock_synced: event.clock_synced === true,
     source: typeof event.source === "string" ? event.source : "unknown",
     payload: {
       observation: publicObservation,
       actual_action: Array.isArray(payload.actual_action) ? payload.actual_action : null,
       actual_window_states: Array.isArray(payload.actual_window_states) ? payload.actual_window_states : null,
       servo_commanded_angles_deg: Array.isArray(payload.servo_commanded_angles_deg) ? payload.servo_commanded_angles_deg : null,
+      physical_outputs_enabled: typeof payload.physical_outputs_enabled === "boolean" ? payload.physical_outputs_enabled : null,
+      controller_running: typeof payload.controller_running === "boolean" ? payload.controller_running : null,
+      motion_semantics: typeof payload.motion_semantics === "string" ? payload.motion_semantics : null,
     },
   };
 }
@@ -79,7 +84,8 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
 
     const db = await getDb();
     const events = db.collection("events");
-    const latestEvent = await events.find({ room_id: roomId, event_type: "telemetry" })
+    const deviceId = process.env.CIEQ_DEVICE_ID || "cieq-pi-001";
+    const latestEvent = await events.find({ room_id: roomId, device_id: deviceId, event_type: "telemetry", source: "physical" })
       .sort({ observed_at: -1, event_id: -1 }).limit(1).next();
     const url = new URL(request.url);
     const requestedFrom = url.searchParams.get("from");
@@ -94,7 +100,9 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
     }
     const recentEvents = await events.find({
       room_id: roomId,
+      device_id: deviceId,
       event_type: "telemetry",
+      source: "physical",
       observed_at: { $gte: new Date(parsedFrom).toISOString(), $lte: new Date(parsedTo).toISOString() },
     }).sort({ observed_at: -1, event_id: -1 }).limit(100).toArray();
 
@@ -104,17 +112,10 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
     if (latest && !items.some((item) => item.observed_at === latest.observed_at)) {
       items.unshift(latest);
     }
-    const deviceId = process.env.CIEQ_DEVICE_ID || "cieq-pi-001";
     const device = await db.collection("devices").findOne(
       { device_id: deviceId, room_id: roomId, revoked: { $ne: true } },
       { projection: { device_id: 1, last_seen_at: 1, last_ack_at: 1, last_command_status: 1, last_command_note: 1 } },
     );
-    const state = device?.device_id
-      ? await db.collection("device_state").findOne(
-          { device_id: device.device_id },
-          { projection: { mode: 1, actual_action: 1, actual_window_states: 1, servo_commanded_angles_deg: 1 } },
-        )
-      : null;
     const notificationEvents = await db.collection("notifications")
       .find({ room_id: roomId })
       .sort({ observed_at: -1, notification_id: -1 })
@@ -131,9 +132,11 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
         online: lastSeen !== null && Date.now() - lastSeen.getTime() <= 90_000,
         last_contact_at: lastSeen?.toISOString() || null,
         last_ack_at: device?.last_ack_at ? new Date(device.last_ack_at).toISOString() : null,
-        actual_action: state?.actual_action || latest?.payload.actual_action || null,
-        actual_window_states: state?.actual_window_states || latest?.payload.actual_window_states || null,
-        servo_commanded_angles_deg: state?.servo_commanded_angles_deg || null,
+        actual_action: latest?.payload.actual_action || null,
+        actual_window_states: latest?.payload.actual_window_states || null,
+        servo_commanded_angles_deg: latest?.payload.servo_commanded_angles_deg || null,
+        physical_outputs_enabled: latest?.payload.physical_outputs_enabled ?? null,
+        controller_running: latest?.payload.controller_running ?? null,
         last_command_status: device?.last_command_status || null,
         last_command_note: device?.last_command_note || null,
       },

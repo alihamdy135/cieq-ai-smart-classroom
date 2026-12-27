@@ -11,11 +11,15 @@ class MonitoringScreen extends StatelessWidget {
     required this.current,
     required this.device,
     required this.cachedAt,
+    this.medianDeliveryAgeMs,
+    this.p95DeliveryAgeMs,
   });
 
   final TelemetryReading current;
   final Map<String, dynamic> device;
   final DateTime? cachedAt;
+  final int? medianDeliveryAgeMs;
+  final int? p95DeliveryAgeMs;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +36,7 @@ class MonitoringScreen extends StatelessWidget {
         Text(
           recorded == null
               ? 'Waiting for the first Pi telemetry event.'
-              : 'Room ${current.roomId} · ${current.source} · sampled ${recorded.toLocal()}',
+              : 'Room ${current.roomId} · ${current.source} · measured ${formatTimestampMillis(recorded)}',
           style: const TextStyle(color: Colors.white60, fontSize: 12),
         ),
         if (cachedAt != null)
@@ -48,6 +52,18 @@ class MonitoringScreen extends StatelessWidget {
               ),
             ),
           ),
+        if (recorded != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Server received ${formatTimestampMillis(current.receivedAt)} · server ingest ${current.serverDeliveryLatencyMs == null ? 'unavailable' : '${current.serverDeliveryLatencyMs!.round()} ms'}',
+            style: const TextStyle(color: Colors.white54, fontSize: 10),
+          ),
+          if (deviceOnline && current.clockSynced)
+            Text(
+              'Observed-to-app age ${DateTime.now().toUtc().difference(recorded.toUtc()).inMilliseconds.clamp(0, 86400000)} ms · recent median ${medianDeliveryAgeMs == null ? '—' : '$medianDeliveryAgeMs ms'} · P95 ${p95DeliveryAgeMs == null ? '—' : '$p95DeliveryAgeMs ms'}',
+              style: const TextStyle(color: Colors.white54, fontSize: 10),
+            ),
+        ],
         const SizedBox(height: 14),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -138,7 +154,7 @@ class MonitoringScreen extends StatelessWidget {
                   width: width,
                   child: _OutputCard(
                     'Window 1',
-                    _window(current.actualWindowStates, 0),
+                    _binary(current.window1CommandedOpen),
                     'Command state only; position is not independently sensed.',
                   ),
                 ),
@@ -146,7 +162,7 @@ class MonitoringScreen extends StatelessWidget {
                   width: width,
                   child: _OutputCard(
                     'Window 2',
-                    _window(current.actualWindowStates, 1),
+                    _binary(current.window2CommandedOpen),
                     'Command state only; position is not independently sensed.',
                   ),
                 ),

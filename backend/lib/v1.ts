@@ -53,8 +53,8 @@ export async function requireDevice(request: Request): Promise<DeviceIdentity> {
         deviceId: process.env.CIEQ_DEVICE_ID || "pi-001",
         roomId: process.env.CIEQ_ROOM_ID || "room-001",
       };
-      // The environment hash remains the credential. Existing device state can
-      // still revoke that credential or bind it to a different room.
+      // The environment hash remains the credential. If a device record exists,
+      // it can still revoke that credential or bind it to a different room.
       const db = await getDb();
       const registered = await db.collection("devices").findOne(
         { device_id: identity.deviceId },
@@ -113,6 +113,7 @@ export async function ensureIndexes(db: Db) {
     globalState.__cieqContractIndexes = Promise.all([
       db.collection("events").createIndex({ device_id: 1, event_id: 1 }, { unique: true, name: "device_event_unique" }),
       db.collection("events").createIndex({ room_id: 1, observed_at: -1, event_id: -1 }, { name: "room_event_time" }),
+      db.collection("events").createIndex({ device_id: 1, event_type: 1, source: 1, observed_at: 1, event_id: 1 }, { name: "device_physical_telemetry_time" }),
       db.collection("users").createIndex({ uid: 1 }, { unique: true, name: "user_uid_unique" }),
       db.collection("rooms").createIndex({ room_id: 1 }, { unique: true, sparse: true, name: "room_id_unique" }),
       db.collection("devices").createIndex({ device_id: 1 }, { unique: true, name: "device_id_unique" }),

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/telemetry.dart';
 import '../theme/cieq_palette.dart';
 import 'history_screen.dart';
+import 'live_curves_screen.dart';
 import 'monitoring_screen.dart';
 import 'teacher_messages_screen.dart';
 
@@ -40,6 +41,23 @@ class _PublicDashboardScreenState extends State<PublicDashboardScreen>
   DateTime? _cacheSavedAt;
   DateTime? _historyFrom;
   DateTime? _historyTo;
+  String? _historyCursor;
+  bool _historyHasMore = false;
+  bool _historyLoading = false;
+  bool _historyLoaded = false;
+  bool _curveLoading = false;
+  bool _curveLoaded = false;
+  int _curveGeneration = 0;
+  String _curveWindow = '5m';
+  List<TelemetryReading> _curveHistory = const [];
+  final List<TelemetryReading> _streamReadings = [];
+  final List<int> _deliveryAgesMs = [];
+  String? _eventCursorAt;
+  String? _eventCursorId;
+  String? _notificationCursorAt;
+  String? _notificationCursorId;
+  int _consecutiveFailures = 0;
+  DateTime? _retryAfter;
   bool _loading = true;
   bool _apiReachable = false;
   bool _piOnline = false;
@@ -57,10 +75,8 @@ class _PublicDashboardScreenState extends State<PublicDashboardScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_boot());
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted &&
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
-          _selectedSection != 3) {
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         unawaited(_refresh());
       }
     });
@@ -76,7 +92,7 @@ class _PublicDashboardScreenState extends State<PublicDashboardScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _selectedSection != 3) {
+    if (state == AppLifecycleState.resumed) {
       unawaited(_refresh());
     }
   }
@@ -114,18 +130,20 @@ class _PublicDashboardScreenState extends State<PublicDashboardScreen>
   }
 
   Future<void> _refresh() async {
-    if (_refreshing) return;
+    if (_refreshing || (_retryAfter != null && DateTime.now().isBefore(_retryAfter!))) return;
     _refreshing = true;
     final root = _apiBase.replaceFirst(RegExp(r'/$'), '');
     final query = <String, String>{};
-    if (_historyFrom != null) {
-      query['from'] = _historyFrom!.toUtc().toIso8601String();
+    if (_eventCursorAt != null && _eventCursorId != null) {
+      query['after_at'] = _eventCursorAt!;
+      query['after_id'] = _eventCursorId!;
     }
-    if (_historyTo != null) {
-      query['to'] = _historyTo!.toUtc().toIso8601String();
+    if (_notificationCursorAt != null && _notificationCursorId != null) {
+      query['notifications_after_at'] = _notificationCursorAt!;
+      query['notifications_after_id'] = _notificationCursorId!;
     }
     final uri = Uri.parse(
-      '$root/v1/public/rooms/$_roomId/overview',
+      '$root/v1/public/rooms/$_roomId/live',
     ).replace(queryParameters: query.isEmpty ? null : query);
     try {
       final response = await _client
@@ -149,7 +167,14 @@ class _PublicDashboardScreenState extends State<PublicDashboardScreen>
         _cacheSavedAt = savedAt.toLocal();
         _loading = false;
       });
+      _consecutiveFailures = 0;
+      _retryAfter = null;
+      if (_selectedSection == 2 && !_historyLoaded && !_historyLoading) unawaited(_loadHistory());
+      if (_selectedSection == 1 && !_curveLoaded && !_curveLoading) unawaited(_loadCurveHistory());
     } catch (_) {
+      _consecutiveFailures = (_consecutiveFailures + 1).clamp(1, 6).toInt();
+      final waitSeconds = (1 << (_consecutiveFailures - 1)).clamp(2, 60).toInt();
+      _retryAfter = DateTime.now().add(Duration(seconds: waitSeconds));
       if (!mounted) return;
       setState(() {
         _apiReachable = false;
@@ -165,49 +190,158 @@ class _PublicDashboardScreenState extends State<PublicDashboardScreen>
   void _applyBody(Map<String, dynamic> body, {required bool fromCache}) {
     final latest = body['latest'];
     final latestItem = latest is Map<String, dynamic> ? latest['item'] : null;
+    final hadEventCursor = _eventCursorAt != null;
     final device = body['device'];
     _device = device is Map<String, dynamic>
         ? Map<String, dynamic>.from(device)
         : <String, dynamic>{};
     if (latestItem is Map<String, dynamic>) {
-      final payload = latestItem['payload'];
-      final reportedPayload = payload is Map<String, dynamic>
-          ? Map<String, dynamic>.from(payload)
-          : <String, dynamic>{};
-      final deviceAction = _device['actual_action'];
-      if (deviceAction is List && deviceAction.length == 4) {
-        reportedPayload['actual_action'] = deviceAction;
-      }
-      final deviceWindowStates = _device['actual_window_states'];
-      if (deviceWindowStates is List && deviceWindowStates.length == 2) {
-        reportedPayload['actual_window_states'] = deviceWindowStates;
-      }
       _current = TelemetryReading.fromJson({
         ...latestItem,
-        'payload': reportedPayload,
         '_stale': fromCache || latest['stale'] == true,
       });
+      _rememberReading(_current, receivedAt: DateTime.now(), measureLatency: !fromCache);
+      if (!hadEventCursor) _setEventCursor(latestItem);
     } else {
-      _current = _emptyReading();
+      if (_current.eventId.isEmpty) _current = _emptyReading();
     }
 
-    final values = body['items'];
-    _readings = values is List
-        ? values
-              .whereType<Map<String, dynamic>>()
-              .map(
-                (item) => TelemetryReading.fromJson({
-                  ...item,
-                  if (fromCache) '_stale': true,
-                }),
-              )
-              .toList()
-        : const [];
+    final values = body['samples'] ?? (fromCache ? body['items'] : null);
+    if (values is List) {
+      for (final item in values.whereType<Map<String, dynamic>>()) {
+        final reading = TelemetryReading.fromJson({...item, if (fromCache) '_stale': true});
+        _rememberReading(reading, receivedAt: DateTime.now(), measureLatency: !fromCache);
+        _setEventCursor(item);
+      }
+    }
     final notifications = body['notifications'];
-    _notifications = notifications is List
-        ? notifications.whereType<Map<String, dynamic>>().toList()
-        : const [];
+    if (notifications is List) {
+      final byId = <String, Map<String, dynamic>>{
+        for (final item in _notifications) _notificationId(item): item,
+      };
+      for (final item in notifications.whereType<Map<String, dynamic>>()) {
+        byId[_notificationId(item)] = Map<String, dynamic>.from(item);
+        final at = item['observed_at']?.toString();
+        final id = item['notification_id']?.toString() ?? item['event_id']?.toString();
+        if (at != null && id != null && (_notificationCursorAt == null || at.compareTo(_notificationCursorAt!) > 0 || (at == _notificationCursorAt && id.compareTo(_notificationCursorId ?? '') > 0))) {
+          _notificationCursorAt = at;
+          _notificationCursorId = id;
+        }
+      }
+      _notifications = byId.values.toList()..sort((a, b) => (a['observed_at']?.toString() ?? '').compareTo(b['observed_at']?.toString() ?? ''));
+      if (_notifications.length > 500) _notifications.removeRange(0, _notifications.length - 500);
+    }
     if (fromCache) _device['online'] = false;
+  }
+
+  String _notificationId(Map<String, dynamic> item) => item['notification_id']?.toString() ?? item['event_id']?.toString() ?? '';
+
+  void _setEventCursor(Map<String, dynamic> item) {
+    final at = item['observed_at']?.toString();
+    final id = item['event_id']?.toString();
+    if (at != null && id != null && (_eventCursorAt == null || at.compareTo(_eventCursorAt!) > 0 || (at == _eventCursorAt && id.compareTo(_eventCursorId ?? '') > 0))) {
+      _eventCursorAt = at;
+      _eventCursorId = id;
+    }
+  }
+
+  void _rememberReading(TelemetryReading reading, {required DateTime receivedAt, bool measureLatency = true}) {
+    if (reading.eventId.isEmpty || _streamReadings.any((r) => r.eventId == reading.eventId)) return;
+    _streamReadings.add(reading);
+    _streamReadings.sort((a, b) => (a.recordedAt ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(b.recordedAt ?? DateTime.fromMillisecondsSinceEpoch(0)));
+    if (_streamReadings.length > 2000) _streamReadings.removeRange(0, _streamReadings.length - 2000);
+    if (measureLatency && reading.clockSynced && reading.recordedAt != null) {
+      final age = receivedAt.toUtc().difference(reading.recordedAt!.toUtc()).inMilliseconds;
+      if (age >= 0) {
+        _deliveryAgesMs.add(age);
+        if (_deliveryAgesMs.length > 300) _deliveryAgesMs.removeAt(0);
+      }
+    }
+  }
+
+  List<TelemetryReading> get _curveReadings {
+    final byId = <String, TelemetryReading>{for (final r in _curveHistory) r.eventId: r, for (final r in _streamReadings) r.eventId: r};
+    final result = byId.values.toList()..sort((a, b) => (a.recordedAt ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(b.recordedAt ?? DateTime.fromMillisecondsSinceEpoch(0)));
+    final cutoff = DateTime.now().subtract(liveWindowDurations[_curveWindow] ?? const Duration(minutes: 5));
+    return result.where((r) => r.recordedAt != null && !r.recordedAt!.isBefore(cutoff)).toList();
+  }
+
+  int? _percentile(double fraction) {
+    if (_deliveryAgesMs.isEmpty) return null;
+    final sorted = [..._deliveryAgesMs]..sort();
+    return sorted[((sorted.length - 1) * fraction).round()];
+  }
+
+  Uri _publicUri(String path, [Map<String, String>? query]) {
+    final root = _apiBase.replaceFirst(RegExp(r'/$'), '');
+    return Uri.parse('$root$path').replace(queryParameters: query);
+  }
+
+  Future<void> _loadHistory({bool append = false, DateTime? from, DateTime? to}) async {
+    if (_historyLoading) return;
+    if (!append) {
+      _historyCursor = null;
+      _historyHasMore = false;
+      _historyFrom = from;
+      _historyTo = to;
+    }
+    _historyLoading = true;
+    if (mounted) setState(() {});
+    final query = <String, String>{'limit': '100'};
+    if (_historyFrom != null) query['from'] = _historyFrom!.toUtc().toIso8601String();
+    if (_historyTo != null) query['to'] = _historyTo!.toUtc().toIso8601String();
+    if (append && _historyCursor != null) query['cursor'] = _historyCursor!;
+    try {
+      final response = await _client.get(_publicUri('/v1/public/rooms/$_roomId/history', query), headers: const {'Accept': 'application/json'}).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) throw StateError('History API returned ${response.statusCode}.');
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final values = body['items'];
+      final page = values is List ? values.whereType<Map<String, dynamic>>().map(TelemetryReading.fromJson).toList() : <TelemetryReading>[];
+      final merged = append ? [..._readings, ...page] : page;
+      final byId = <String, TelemetryReading>{for (final r in merged) r.eventId: r};
+      _readings = byId.values.toList()..sort((a, b) => (b.recordedAt ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(a.recordedAt ?? DateTime.fromMillisecondsSinceEpoch(0)));
+      _historyCursor = body['next_cursor']?.toString();
+      _historyHasMore = body['has_more'] == true;
+      _historyLoaded = true;
+      if (_historyFrom == null) _historyFrom = DateTime.tryParse(body['from']?.toString() ?? '')?.toLocal();
+      if (_historyTo == null) _historyTo = DateTime.tryParse(body['to']?.toString() ?? '')?.toLocal();
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) setState(() {});
+    } finally {
+      _historyLoading = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _loadCurveHistory() async {
+    if (_curveLoading) return;
+    final generation = _curveGeneration;
+    final requestedWindow = _curveWindow;
+    _curveLoading = true;
+    if (mounted) setState(() {});
+    try {
+      final response = await _client.get(_publicUri('/v1/public/rooms/$_roomId/history', {'window': requestedWindow, 'downsample': 'true', 'limit': '600'}), headers: const {'Accept': 'application/json'}).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) throw StateError('Live curve history returned ${response.statusCode}.');
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final values = body['items'];
+      if (generation != _curveGeneration) return;
+      _curveHistory = values is List ? values.whereType<Map<String, dynamic>>().map(TelemetryReading.fromJson).toList() : const [];
+      _curveLoaded = true;
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (generation == _curveGeneration && mounted) setState(() {});
+    } finally {
+      _curveLoading = false;
+      if (mounted) setState(() {});
+      if (generation != _curveGeneration) unawaited(_loadCurveHistory());
+    }
+  }
+
+  void _selectSection(int index) {
+    setState(() => _selectedSection = index);
+    if (index == 1 && !_curveLoaded) unawaited(_loadCurveHistory());
+    if (index == 2 && !_historyLoaded) unawaited(_loadHistory());
   }
 
   @override
@@ -231,29 +365,29 @@ class _PublicDashboardScreenState extends State<PublicDashboardScreen>
     ),
     bottomNavigationBar: NavigationBar(
       selectedIndex: _selectedSection,
-      onDestinationSelected: (index) =>
-          setState(() => _selectedSection = index),
+      onDestinationSelected: _selectSection,
       destinations: const [
         NavigationDestination(
           icon: Icon(Icons.dashboard_outlined),
           selectedIcon: Icon(Icons.dashboard),
           label: 'Dashboard',
         ),
+        NavigationDestination(icon: Icon(Icons.show_chart), label: 'Live Curves'),
         NavigationDestination(icon: Icon(Icons.history), label: 'History'),
         NavigationDestination(
           icon: Icon(Icons.notifications_none),
           selectedIcon: Icon(Icons.notifications),
-          label: 'Notifications',
+          label: 'Alerts',
         ),
         NavigationDestination(
           icon: Icon(Icons.forum_outlined),
           selectedIcon: Icon(Icons.forum),
-          label: 'Teacher Messages',
+          label: 'Messages',
         ),
         NavigationDestination(
           icon: Icon(Icons.monitor_heart_outlined),
           selectedIcon: Icon(Icons.monitor_heart),
-          label: 'System Status',
+          label: 'Status',
         ),
       ],
     ),
@@ -266,26 +400,45 @@ class _PublicDashboardScreenState extends State<PublicDashboardScreen>
           current: _current,
           device: _device,
           cachedAt: _cacheSavedAt,
+          medianDeliveryAgeMs: _percentile(.5),
+          p95DeliveryAgeMs: _percentile(.95),
         );
       case 1:
+        return LiveCurvesScreen(
+          readings: _curveReadings,
+          window: _curveWindow,
+          loading: _curveLoading,
+          onWindowChanged: (value) {
+            setState(() {
+              _curveWindow = value;
+              _curveHistory = const [];
+              _curveLoaded = false;
+              _curveGeneration++;
+            });
+            unawaited(_loadCurveHistory());
+          },
+        );
+      case 2:
         return HistoryScreen(
           readings: _readings,
           isDemo: false,
           onDateRange: (from, to) {
             setState(() {
-              _historyFrom = from;
-              _historyTo = to;
+              _historyLoaded = false;
             });
-            unawaited(_refresh());
+            unawaited(_loadHistory(from: from, to: to));
           },
+          hasMore: _historyHasMore,
+          loadingMore: _historyLoading,
+          onLoadMore: () => unawaited(_loadHistory(append: true)),
         );
-      case 2:
+      case 3:
         return _NotificationsScreen(
           items: _notifications,
           piOnline: _device['online'] == true,
           apiReachable: _apiReachable,
         );
-      case 3:
+      case 4:
         return TeacherMessagesScreen(roomId: _roomId, online: _apiReachable);
       default:
         return _SystemStatusScreen(
@@ -308,7 +461,7 @@ class _PublicDashboardScreenState extends State<PublicDashboardScreen>
     final detail = !_apiReachable && _cacheSavedAt == null
         ? 'No saved readings yet. Sensor cards remain visible and will fill after the first telemetry event.'
         : _cacheSavedAt != null
-        ? 'Last app sync: ${_cacheSavedAt!.toLocal().toString().split('.').first}.'
+        ? 'Last app sync: ${formatTimestampMillis(_cacheSavedAt)}.'
         : 'The API is reachable, but no recent Pi heartbeat is available.';
     return Container(
       width: double.infinity,

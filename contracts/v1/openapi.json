@@ -172,6 +172,45 @@
         }
       }
     },
+    "/public/rooms/{roomId}/live": {
+      "get": {
+        "operationId": "getPublicRoomLiveFeed",
+        "summary": "Lightweight incremental physical telemetry and Pi notification feed for the configured public room",
+        "parameters": [
+          { "$ref": "#/components/parameters/RoomId" },
+          { "name": "after_at", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "after_id", "in": "query", "schema": { "type": "string", "maxLength": 128 } },
+          { "name": "notifications_after_at", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "notifications_after_id", "in": "query", "schema": { "type": "string", "maxLength": 128 } }
+        ],
+        "responses": {
+          "200": { "description": "Current configured physical device telemetry, up to 100 incremental events, recent notifications, and heartbeat state" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "description": "Public polling rate limit exceeded" }
+        }
+      }
+    },
+    "/public/rooms/{roomId}/history": {
+      "get": {
+        "operationId": "getPublicRoomHistory",
+        "summary": "Bounded paginated or downsampled physical telemetry history",
+        "parameters": [
+          { "$ref": "#/components/parameters/RoomId" },
+          { "name": "window", "in": "query", "schema": { "type": "string", "enum": ["1m", "5m", "15m", "1h", "24h", "7d"] } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 1200 } },
+          { "name": "cursor", "in": "query", "schema": { "type": "string" } },
+          { "name": "downsample", "in": "query", "schema": { "type": "boolean" } }
+        ],
+        "responses": {
+          "200": { "description": "Timestamped measurements and actual retained values; response includes pagination metadata and never interpolates missing readings" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/Invalid" },
+          "429": { "description": "Public history rate limit exceeded" }
+        }
+      }
+    },
     "/device/events/batch": {
       "post": {
         "operationId": "ingestDeviceEvents",

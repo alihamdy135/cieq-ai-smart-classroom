@@ -11,10 +11,16 @@ class HistoryScreen extends StatefulWidget {
     required this.readings,
     required this.isDemo,
     required this.onDateRange,
+    this.hasMore = false,
+    this.loadingMore = false,
+    this.onLoadMore,
   });
   final List<TelemetryReading> readings;
   final bool isDemo;
   final void Function(DateTime?, DateTime?) onDateRange;
+  final bool hasMore;
+  final bool loadingMore;
+  final VoidCallback? onLoadMore;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -106,8 +112,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       DataColumn(label: Text('MOTION')),
                       DataColumn(label: Text('FAN GPIO')),
                       DataColumn(label: Text('LED GPIO')),
-                      DataColumn(label: Text('WINDOW 1')),
-                      DataColumn(label: Text('WINDOW 2')),
+                      DataColumn(label: Text('WINDOW 1 COMMAND')),
+                      DataColumn(label: Text('WINDOW 2 COMMAND')),
                     ],
                     rows: ordered
                         .take(250)
@@ -131,8 +137,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               ),
                               DataCell(Text(_state(r.actualAction, 0))),
                               DataCell(Text(_state(r.actualAction, 1))),
-                              DataCell(Text(_window(r.actualWindowStates, 0))),
-                              DataCell(Text(_window(r.actualWindowStates, 1))),
+                              DataCell(Text(_state(r.actualAction, 2))),
+                              DataCell(Text(_state(r.actualAction, 3))),
                             ],
                           ),
                         )
@@ -142,6 +148,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
               },
             ),
           ),
+          if (widget.hasMore)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Align(
+                alignment: Alignment.center,
+                child: OutlinedButton.icon(
+                  onPressed: widget.loadingMore ? null : widget.onLoadMore,
+                  icon: widget.loadingMore
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.expand_more),
+                  label: Text(widget.loadingMore ? 'Loading…' : 'Load older readings'),
+                ),
+              ),
+            ),
         ],
         const SizedBox(height: 14),
         const Text(
@@ -280,7 +300,7 @@ class _ReadingTile extends StatelessWidget {
 String _fmt(double? value) => value == null ? '—' : value.toStringAsFixed(1);
 String _dateTime(DateTime? value) => value == null
     ? 'Timestamp unavailable'
-    : value.toLocal().toString().split('.').first;
+    : formatTimestampMillis(value);
 String _csvNum(double? value) => value?.toString() ?? '';
 String _state(List<int?> action, int index) =>
     action.length <= index || action[index] == null
