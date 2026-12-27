@@ -49,7 +49,25 @@ export async function requireDevice(request: Request): Promise<DeviceIdentity> {
     const a = Buffer.from(digest, "hex");
     const b = Buffer.from(configuredHash, "hex");
     if (timingSafeEqual(a, b)) {
-      return { deviceId: process.env.CIEQ_DEVICE_ID || "pi-001", roomId: process.env.CIEQ_ROOM_ID || "room-001" };
+      const identity = {
+        deviceId: process.env.CIEQ_DEVICE_ID || "pi-001",
+        roomId: process.env.CIEQ_ROOM_ID || "room-001",
+      };
+      // The environment hash remains the credential. Existing device state can
+      // still revoke that credential or bind it to a different room.
+      const db = await getDb();
+      const registered = await db.collection("devices").findOne(
+        { device_id: identity.deviceId },
+        { projection: { room_id: 1, token_sha256: 1, revoked: 1 } },
+      );
+      if (registered && (
+        registered.revoked === true
+        || (typeof registered.room_id === "string" && registered.room_id !== identity.roomId)
+        || (typeof registered.token_sha256 === "string" && registered.token_sha256 !== digest)
+      )) {
+        throw new ApiError(401, "unauthorized_device", "The device credential is invalid or revoked.");
+      }
+      return identity;
     }
   }
   const db = await getDb();
