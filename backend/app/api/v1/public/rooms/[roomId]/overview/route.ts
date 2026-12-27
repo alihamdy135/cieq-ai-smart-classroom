@@ -104,8 +104,9 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
     if (latest && !items.some((item) => item.observed_at === latest.observed_at)) {
       items.unshift(latest);
     }
+    const deviceId = process.env.CIEQ_DEVICE_ID || "cieq-pi-001";
     const device = await db.collection("devices").findOne(
-      { room_id: roomId, revoked: { $ne: true } },
+      { device_id: deviceId, room_id: roomId, revoked: { $ne: true } },
       { projection: { device_id: 1, last_seen_at: 1, last_ack_at: 1, last_command_status: 1, last_command_note: 1 } },
     );
     const state = device?.device_id
