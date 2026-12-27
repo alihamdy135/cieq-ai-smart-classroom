@@ -255,7 +255,7 @@ class DashboardScreen extends StatelessWidget {
         _Panel(
           title: 'Room and output state',
           subtitle:
-              'Relay GPIO commands do not confirm load operation. Servo requests do not confirm window position.',
+              '${current.actuatorRuntimeStatus}. Relay GPIO command state does not confirm load operation; servo commands do not confirm window position.',
           child: Wrap(
             spacing: 22,
             runSpacing: 12,
@@ -268,38 +268,24 @@ class DashboardScreen extends StatelessWidget {
               ),
               _StateItem('Raspberry Pi', online ? 'Online' : 'Offline', online),
               _StateItem(
-                'Fan relay GPIO',
-                _binary(current.actualAction, 0, 'On', 'Off'),
+                'Fan',
+                current.actuatorCommandLabel(0),
                 current.fanOn == true,
               ),
               _StateItem(
-                'LED strip relay GPIO',
-                _binary(current.actualAction, 1, 'On', 'Off'),
+                'LED Strip',
+                current.actuatorCommandLabel(1),
                 current.lightOn == true,
               ),
               _StateItem(
-                'Window 1 request',
-                _requested(current.requestedAction, 2),
-                current.requestedAction.length > 2 &&
-                    current.requestedAction[2] == 1,
+                'Window 1',
+                current.actuatorCommandLabel(2),
+                current.window1CommandedOpen == true,
               ),
               _StateItem(
-                'Window 1 position',
-                _window(current.actualWindowStates, 0),
-                current.actualWindowStates.isNotEmpty &&
-                    current.actualWindowStates[0] == 'open',
-              ),
-              _StateItem(
-                'Window 2 request',
-                _requested(current.requestedAction, 3),
-                current.requestedAction.length > 3 &&
-                    current.requestedAction[3] == 1,
-              ),
-              _StateItem(
-                'Window 2 position',
-                _window(current.actualWindowStates, 1),
-                current.actualWindowStates.length > 1 &&
-                    current.actualWindowStates[1] == 'open',
+                'Window 2',
+                current.actuatorCommandLabel(3),
+                current.window2CommandedOpen == true,
               ),
               if (deviceStatus['last_command_status'] == 'rejected' ||
                   deviceStatus['last_command_status'] == 'fault')
@@ -664,25 +650,6 @@ class _Notice extends StatelessWidget {
     ),
   );
 }
-
-String _window(List<String> states, int index) =>
-    index >= states.length || states[index] == 'unknown'
-    ? 'Unknown'
-    : states[index];
-
-String _requested(List<int?> action, int index) =>
-    index >= action.length || action[index] == null
-    ? 'No request'
-    : action[index] == 1
-    ? 'Open requested'
-    : 'Close requested';
-
-String _binary(List<int?> action, int index, String on, String off) =>
-    index >= action.length || action[index] == null
-    ? 'Unknown'
-    : action[index] == 1
-    ? on
-    : off;
 
 String _actionText(List<int?> action) =>
     '[${action.map((value) => value?.toString() ?? '?').join(', ')}]';

@@ -138,32 +138,32 @@ class MonitoringScreen extends StatelessWidget {
                   width: width,
                   child: _OutputCard(
                     'Fan',
-                    _binary(current.fanOn),
-                    'GPIO relay command; no rotation feedback.',
+                    current.actuatorCommandLabel(0),
+                    'GPIO command state only; no fan rotation or load feedback.',
                   ),
                 ),
                 SizedBox(
                   width: width,
                   child: _OutputCard(
                     'LED Strip',
-                    _binary(current.lightOn),
-                    'GPIO relay command; no illumination feedback.',
+                    current.actuatorCommandLabel(1),
+                    'GPIO command state only; no LED load feedback.',
                   ),
                 ),
                 SizedBox(
                   width: width,
                   child: _OutputCard(
                     'Window 1',
-                    _binary(current.window1CommandedOpen),
-                    'Command state only; position is not independently sensed.',
+                    current.actuatorCommandLabel(2),
+                    'Servo target only; mechanical window position is not measured.',
                   ),
                 ),
                 SizedBox(
                   width: width,
                   child: _OutputCard(
                     'Window 2',
-                    _binary(current.window2CommandedOpen),
-                    'Command state only; position is not independently sensed.',
+                    current.actuatorCommandLabel(3),
+                    'Servo target only; mechanical window position is not measured.',
                   ),
                 ),
               ],
@@ -171,7 +171,7 @@ class MonitoringScreen extends StatelessWidget {
           },
         ),
         const SizedBox(height: 12),
-        _StatusCard(device: device),
+        _StatusCard(device: device, reading: current),
       ],
     );
   }
@@ -247,8 +247,9 @@ class _OutputCard extends StatelessWidget {
 }
 
 class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.device});
+  const _StatusCard({required this.device, required this.reading});
   final Map<String, dynamic> device;
+  final TelemetryReading reading;
   @override
   Widget build(BuildContext context) => _Card(
     child: Column(
@@ -263,6 +264,11 @@ class _StatusCard extends StatelessWidget {
           device['online'] == true
               ? 'Online'
               : 'Offline / not recently heard from',
+        ),
+        const SizedBox(height: 4),
+        Text(
+          reading.actuatorRuntimeStatus,
+          style: const TextStyle(color: Colors.white54, fontSize: 11),
         ),
         if (device['last_contact_at'] != null)
           Text(
@@ -288,9 +294,3 @@ class _Card extends StatelessWidget {
     child: child,
   );
 }
-
-String _binary(bool? value) => value == null
-    ? 'Unknown'
-    : value
-    ? 'ON'
-    : 'OFF';

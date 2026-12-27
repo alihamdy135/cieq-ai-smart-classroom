@@ -46,6 +46,9 @@ export function publicTelemetry(value: Document) {
       actual_action: Array.isArray(payload.actual_action) ? payload.actual_action : null,
       actual_window_states: Array.isArray(payload.actual_window_states) ? payload.actual_window_states : null,
       servo_commanded_angles_deg: Array.isArray(payload.servo_commanded_angles_deg) ? payload.servo_commanded_angles_deg : null,
+      actuator_available: Array.isArray(payload.actuator_available)
+        ? payload.actuator_available.slice(0, 4).map((value: unknown) => typeof value === "boolean" ? value : null)
+        : null,
       physical_outputs_enabled: typeof payload.physical_outputs_enabled === "boolean" ? payload.physical_outputs_enabled : null,
       controller_running: typeof payload.controller_running === "boolean" ? payload.controller_running : null,
       motion_semantics: typeof payload.motion_semantics === "string" ? payload.motion_semantics : null,

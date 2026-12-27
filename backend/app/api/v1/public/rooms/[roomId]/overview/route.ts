@@ -64,6 +64,9 @@ function publicEvent(event: Record<string, unknown>) {
       actual_action: Array.isArray(payload.actual_action) ? payload.actual_action : null,
       actual_window_states: Array.isArray(payload.actual_window_states) ? payload.actual_window_states : null,
       servo_commanded_angles_deg: Array.isArray(payload.servo_commanded_angles_deg) ? payload.servo_commanded_angles_deg : null,
+      actuator_available: Array.isArray(payload.actuator_available)
+        ? payload.actuator_available.slice(0, 4).map((value: unknown) => typeof value === "boolean" ? value : null)
+        : null,
       physical_outputs_enabled: typeof payload.physical_outputs_enabled === "boolean" ? payload.physical_outputs_enabled : null,
       controller_running: typeof payload.controller_running === "boolean" ? payload.controller_running : null,
       motion_semantics: typeof payload.motion_semantics === "string" ? payload.motion_semantics : null,
@@ -135,6 +138,7 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
         actual_action: latest?.payload.actual_action || null,
         actual_window_states: latest?.payload.actual_window_states || null,
         servo_commanded_angles_deg: latest?.payload.servo_commanded_angles_deg || null,
+        actuator_available: latest?.payload.actuator_available || null,
         physical_outputs_enabled: latest?.payload.physical_outputs_enabled ?? null,
         controller_running: latest?.payload.controller_running ?? null,
         last_command_status: device?.last_command_status || null,

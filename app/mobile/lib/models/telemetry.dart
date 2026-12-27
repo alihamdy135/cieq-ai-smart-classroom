@@ -35,6 +35,8 @@ class TelemetryReading {
     this.serverDeliveryLatencyMs,
     this.physicalOutputsEnabled,
     this.controllerRunning,
+    this.actuatorAvailable,
+    this.servoCommandedAnglesDeg,
     this.motionSemantics,
   });
 
@@ -73,30 +75,107 @@ class TelemetryReading {
   final double? serverDeliveryLatencyMs;
   final bool? physicalOutputsEnabled;
   final bool? controllerRunning;
+  final List<bool?>? actuatorAvailable;
+  final List<double?>? servoCommandedAnglesDeg;
   final String? motionSemantics;
 
   bool get isSimulated => source == 'simulated';
   bool get hasPhysicalSource => source == 'physical';
-  bool? get fanOn => actualAction.length == 4
-      ? actualAction[0] == null
-            ? null
-            : actualAction[0] == 1
-      : null;
-  bool? get lightOn => actualAction.length == 4
-      ? actualAction[1] == null
-            ? null
-            : actualAction[1] == 1
-      : null;
-  bool? get window1CommandedOpen => actualAction.length == 4
-      ? actualAction[2] == null
-            ? null
-            : actualAction[2] == 1
-      : null;
-  bool? get window2CommandedOpen => actualAction.length == 4
-      ? actualAction[3] == null
-            ? null
-            : actualAction[3] == 1
-      : null;
+  bool? get fanOn => _commandedBit(0);
+  bool? get lightOn => _commandedBit(1);
+  bool? get window1CommandedOpen => _windowCommandedBit(0);
+  bool? get window2CommandedOpen => _windowCommandedBit(1);
+
+  bool? _commandedBit(int index) {
+    if (physicalOutputsEnabled != true || actuatorIsAvailable(index) == false) {
+      return null;
+    }
+    if (index < 0 || index >= actualAction.length) return null;
+    final value = actualAction[index];
+    return value == null ? null : value == 1;
+  }
+
+  bool? _windowCommandedBit(int windowIndex) {
+    final action = _commandedBit(windowIndex + 2);
+    if (action != null) return action;
+    if (physicalOutputsEnabled != true ||
+        actuatorIsAvailable(windowIndex + 2) == false ||
+        windowIndex < 0 ||
+        windowIndex >= actualWindowStates.length) {
+      return null;
+    }
+    return switch (actualWindowStates[windowIndex].toLowerCase()) {
+      'open' => true,
+      'closed' => false,
+      _ => null,
+    };
+  }
+
+  bool? actuatorIsAvailable(int index) {
+    if (actuatorAvailable == null ||
+        index < 0 ||
+        index >= actuatorAvailable!.length) {
+      return null;
+    }
+    return actuatorAvailable![index];
+  }
+
+  String actuatorCommandLabel(int index) {
+    if (physicalOutputsEnabled == false) return 'DISABLED — SAFE MONITORING';
+    if (physicalOutputsEnabled != true) return 'UNKNOWN';
+    if (actuatorIsAvailable(index) == false) return 'NOT ENABLED';
+    if (index < 0 || index >= actualAction.length) return 'UNKNOWN';
+
+    final action = actualAction[index];
+    if (index < 2) {
+      if (action == null) return 'UNKNOWN';
+      return action == 1 ? 'ON (commanded)' : 'OFF (commanded)';
+    }
+
+    final windowIndex = index - 2;
+    final state = windowIndex < actualWindowStates.length
+        ? actualWindowStates[windowIndex].toLowerCase()
+        : 'unknown';
+    if (const {'not_enabled', 'disabled', 'unconfigured'}.contains(state)) {
+      return 'NOT ENABLED';
+    }
+    if (state == 'fault') return 'FAULT · window position unconfirmed';
+
+    final commandedOpen = action == null
+        ? state == 'open'
+              ? true
+              : state == 'closed'
+              ? false
+              : null
+        : action == 1;
+    if (commandedOpen == null) {
+      return state == 'moving' ? 'MOVING · position unconfirmed' : 'UNKNOWN';
+    }
+
+    final angle =
+        servoCommandedAnglesDeg != null &&
+            windowIndex < servoCommandedAnglesDeg!.length
+        ? servoCommandedAnglesDeg![windowIndex]
+        : null;
+    final angleText = angle == null
+        ? ''
+        : ' · servo ${angle.toStringAsFixed(1)}°';
+    return '${commandedOpen ? 'OPEN' : 'CLOSED'} (commanded)$angleText';
+  }
+
+  String get actuatorRuntimeStatus {
+    final controller = controllerRunning == true
+        ? 'controller running'
+        : controllerRunning == false
+        ? 'controller stopped'
+        : 'controller status unavailable';
+    final outputs = physicalOutputsEnabled == true
+        ? 'physical outputs enabled'
+        : physicalOutputsEnabled == false
+        ? 'safe monitoring only'
+        : 'output availability unknown';
+    return '$controller · $outputs';
+  }
 
   factory TelemetryReading.fromJson(Map<String, dynamic> json) {
     final payload = _map(json['payload']);
@@ -105,8 +184,9 @@ class TelemetryReading {
     final actionRaw = payload['actual_action'];
     final action = actionRaw is List
         ? List<int?>.generate(4, (index) {
-            if (index >= actionRaw.length || actionRaw[index] == null)
+            if (index >= actionRaw.length || actionRaw[index] == null) {
               return null;
+            }
             final value = actionRaw[index];
             return value is num && (value == 0 || value == 1)
                 ? value.toInt()
@@ -117,8 +197,9 @@ class TelemetryReading {
         payload['allowed_action'] ?? payload['proposed_action'];
     final requested = requestedRaw is List
         ? List<int?>.generate(4, (index) {
-            if (index >= requestedRaw.length || requestedRaw[index] == null)
+            if (index >= requestedRaw.length || requestedRaw[index] == null) {
               return null;
+            }
             final value = requestedRaw[index];
             return value is num && (value == 0 || value == 1)
                 ? value.toInt()
@@ -129,6 +210,22 @@ class TelemetryReading {
     final states = stateRaw is List && stateRaw.length == 2
         ? stateRaw.map((value) => value.toString()).toList()
         : <String>['unknown', 'unknown'];
+    final availabilityRaw =
+        payload['actuator_available'] ?? payload['actuator_availability'];
+    final availability = availabilityRaw is List
+        ? List<bool?>.generate(4, (index) {
+            if (index >= availabilityRaw.length) return null;
+            final value = availabilityRaw[index];
+            return value is bool ? value : null;
+          })
+        : null;
+    final servoAnglesRaw = payload['servo_commanded_angles_deg'];
+    final servoAngles = servoAnglesRaw is List
+        ? List<double?>.generate(2, (index) {
+            if (index >= servoAnglesRaw.length) return null;
+            return _number(servoAnglesRaw[index]);
+          })
+        : null;
     final occupancy = observation['occupancy_state']?.toString() ?? 'unknown';
     final motion = observation['motion_recent'] is bool
         ? observation['motion_recent'] as bool
@@ -183,7 +280,9 @@ class TelemetryReading {
           json['modelVersion']?.toString(),
       stale: json['_stale'] == true,
       teacherRatingPct: _number(payload['teacher_rating_pct']),
-      receivedAt: DateTime.tryParse(json['received_at']?.toString() ?? '')?.toLocal(),
+      receivedAt: DateTime.tryParse(
+        json['received_at']?.toString() ?? '',
+      )?.toLocal(),
       clockSynced: json['clock_synced'] == true,
       serverDeliveryLatencyMs: _number(json['server_delivery_latency_ms']),
       physicalOutputsEnabled: payload['physical_outputs_enabled'] is bool
@@ -192,6 +291,8 @@ class TelemetryReading {
       controllerRunning: payload['controller_running'] is bool
           ? payload['controller_running'] as bool
           : null,
+      actuatorAvailable: availability,
+      servoCommandedAnglesDeg: servoAngles,
       motionSemantics: payload['motion_semantics']?.toString(),
     );
   }
@@ -233,6 +334,8 @@ class TelemetryReading {
       'actual_window_states': actualWindowStates,
       'physical_outputs_enabled': physicalOutputsEnabled,
       'controller_running': controllerRunning,
+      'actuator_available': actuatorAvailable,
+      'servo_commanded_angles_deg': servoCommandedAnglesDeg,
       'motion_semantics': motionSemantics,
       'model_version': modelVersion,
       '_stale': stale,
