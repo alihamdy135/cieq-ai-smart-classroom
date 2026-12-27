@@ -201,6 +201,7 @@ class FakeDriverTests(unittest.TestCase):
             second = runtime.record_observation(observation, control_due=False)
             self.assertEqual(1, policy.calls)
             self.assertEqual([1, 0, 0, 0], first["payload"]["policy_proposal"])
+            self.assertEqual([0, 0, 0, 0], first["payload"]["rule_proposal"])
             self.assertEqual(first["payload"]["proposed_action"], second["payload"]["proposed_action"])
             self.assertEqual(0, first["payload"]["allowed_action"][0])
             self.assertEqual([None, None, None, None], first["payload"]["actual_action"])
@@ -218,15 +219,15 @@ class FakeDriverTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteStore(Path(directory) / "edge.sqlite3")
             runtime = EdgeRuntime(store, sensors=FakeSensors({
-                "temperature_c": 29.0, "gas_index": 82.0,
+                "gas_index": 82.0, "sound_percentage": 31.0,
             }))
             event = runtime.sample_once()
             notifications = [item for item in store.pending() if item["event_type"] == "notification"]
             codes = {item["payload"]["code"] for item in notifications}
-            self.assertIn("high_temperature", codes)
             self.assertIn("poor_air_quality", codes)
+            self.assertIn("excessive_noise", codes)
             self.assertTrue(all(item["payload"]["notification_id"] == item["event_id"] for item in notifications))
-            runtime.record_observation(FakeSensors({"temperature_c": 29.0, "gas_index": 82.0}).sample(), control_due=False)
+            runtime.record_observation(FakeSensors({"gas_index": 82.0, "sound_percentage": 31.0}).sample(), control_due=False)
             self.assertEqual(len(notifications), len([item for item in store.pending() if item["event_type"] == "notification"]))
             self.assertEqual("telemetry", event["event_type"])
 
@@ -239,27 +240,32 @@ class PhysicalDriverGateTests(unittest.TestCase):
 
     def test_active_undervoltage_blocks_servo_initialization(self):
         hardware = {
+            "fan_relay_gpio_bcm": 22,
+            "light_relay_gpio_bcm": 27,
             "external_servo_power_verified": True,
             "servo_endpoints_measured": True,
-            "servo1_gpio_bcm": 13,
-            "servo2_gpio_bcm": 26,
+            "servo1_gpio_bcm": 12,
+            "servo2_gpio_bcm": 16,
         }
         with patch.dict(os.environ, {"CIEQ_PHYSICAL_OUTPUTS": "1"}, clear=True):
             with patch("edge.cieq.drivers.raspberry_pi.subprocess.run", return_value=MagicMock(stdout="throttled=0x1")):
                 with self.assertRaisesRegex(DriverUnavailable, "undervoltage"):
                     RaspberryPiOutputs(hardware, physical_enable=True, supervised_confirmation="SUPERVISED_HARDWARE_READY")
 
-    def test_microphone_pcm_is_reduced_in_memory_to_dbfs(self):
+    def test_analog_sound_requires_verified_divider_and_reports_relative_index(self):
         driver = object.__new__(RaspberryPiSensors)
-        driver.microphone_source = "alsa_i2s"
-        driver.microphone_channels = 2
-        driver.capture_device = "fake"
-        driver.noise_duration_seconds = 1.0
-        pcm = b"".join(__import__("struct").pack("<hh", 8192, 4096) for _ in range(32))
-        with patch("edge.cieq.drivers.raspberry_pi.subprocess.check_output", return_value=pcm):
-            left, right = driver._read_noise_dbfs()
-        self.assertAlmostEqual(-12.04, left, places=1)
-        self.assertAlmostEqual(-18.06, right, places=1)
+        driver.sound_channel = MagicMock(voltage=0.5)
+        driver.sound_divider_ratio = 0.5
+        driver.sound_divider_verified = True
+        driver.sound_min_voltage_v = 0.14
+        driver.sound_max_voltage_v = 3.8
+        driver.config = {"ads1115_input_max_v": 3.3}
+        value = driver._read_sound_percentage()
+        self.assertGreater(value, 23.0)
+        self.assertLess(value, 24.0)
+        driver.sound_divider_verified = False
+        with self.assertRaisesRegex(DriverUnavailable, "divider"):
+            driver._read_sound_percentage()
 
 
 class SyncTests(unittest.TestCase):
