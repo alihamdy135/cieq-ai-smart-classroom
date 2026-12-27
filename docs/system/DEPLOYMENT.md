@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 1692)
+Total output lines: 67
+
 # Build, CI and deployment
 
 ## Tool versions
@@ -8,7 +11,7 @@ The intended CI versions are Node `24.20.0` (`.nvmrc`), Flutter `3.50.0` / Dart 
 
 `.github/workflows/ci.yml` checks backend TypeScript/tests/build, edge Python tests/compile/status, and Flutter web/APK builds. `.github/workflows/firebase-hosting.yml` validates Flutter, then builds pull-request previews only when a separate preview API/Firebase project is configured. Production hosting is additionally gated by `CIEQ_FIREBASE_PRODUCTION_APPROVED=true` and the `firebase-production` GitHub environment. Environment variables and Firebase service-account credentials must be configured in GitHub; no secret is stored here.
 
-GitHub Actions run #118 for `9f9cd5a` passed backend and edge jobs and passed Flutter analyze and test; its web/APK build steps were still running at the last check.
+GitHub Actions run #120 for `808b935` passed the backend lint/test/build, edge test/compile/status, Flutter analyze/test, mock and live web builds, and the live Android APK build. The run published the `cieq-android-apk` artifact.
 
 ## Vercel and Atlas procedure
 
@@ -20,16 +23,10 @@ GitHub Actions run #118 for `9f9cd5a` passed backend and edge jobs and passed Fl
 
 ### Current high-frequency release evidence
 
-- Backend production deployment: `dpl_8umihqmMRqJaS5evdLkkNTfKqsWg`, READY from commit `e4b83e7`, aliased to `https://cieq-ai-backend.vercel.app`.
+- Backend production deployment: `dpl_B6TUJyovaHrCa9D3SyccVrQRmjZX`, READY from commit `808b935`, aliased to `https://cieq-ai-backend.vercel.app`.
 - Production `/api/v1/health` returned HTTP 200. The room-001 live feed and history returned HTTP 200; a request for another room returned HTTP 404.
 - The configured physical device `cieq-pi-001` was online in `room-001`, and MongoDB returned physical telemetry with real event and receipt timestamps. The API preserved null gas, sound, and actuator values.
-- A five-minute physical history query returned 27 records. At that check, observed-event intervals had a 10.139 s median; clock-synced observation-to-server-receipt delay had a 23.309 s median and 42.914 s P95. This is not browser latency and does not verify the prototype's 1 s/2 s cadence.
-- Flutter web release build completed locally with the production API base and public room-001 mode. Firebase Hosting was not published because the laptop Firebase CLI reported expired credentials. `firebase.json` now pins the existing Hosting site ID to `cieq-ai-smart-classroom`.
-- Current MongoDB events still report `physical_outputs_enabled: false` and null actuator actions. This release does not enable or verify physical actuation. Recent Pi uploads also had missing gas and sound readings, so actual noise alert transitions were not verified.
-
-## Firebase Hosting and Android
-
-The room-001 guest web view is built with `--dart-define=CIEQ_PUBLIC_GUEST=true`, `--dart-define=CIEQ_PUBLIC_ROOM_ID=room-001`, `--dart-define=CIEQ_MODE=live`, and the reviewed `CIEQ_API_BASE_URL`. Classroom viewing is public and read-only. Firebase client initialization is used only for the separately authenticated teacher-message page. The dashboard caches the last sanitized readings locally and marks cached readings stale/offline. Its navigation is Dashboard, Live Curves, History, Notifications, Teacher Messages, and System Status; no public actuator controls or preference editors are present. Live polling is 2 seconds, not a per-millisecond request. Set Vercel `CIEQ_PUBLIC_ROOM_ID` to `room-001`, and set `APP_ORIGINS` to the exact Firebase Hosting origins.
+- A five-minute physical history query returned 27 records. At that check, observed-event intervals had a 10.139 s median; clock-synced observation-…192 tokens truncated…01 guest web view is built with `--dart-define=CIEQ_PUBLIC_GUEST=true`, `--dart-define=CIEQ_PUBLIC_ROOM_ID=room-001`, `--dart-define=CIEQ_MODE=live`, and the reviewed `CIEQ_API_BASE_URL`. Classroom viewing is public and read-only. Firebase client initialization is used only for the separately authenticated teacher-message page. The dashboard caches the last sanitized readings locally and marks cached readings stale/offline. Its navigation is Dashboard, Live Curves, History, Notifications, Teacher Messages, and System Status; no public actuator controls or preference editors are present. Live polling is 2 seconds, not a per-millisecond request. Set Vercel `CIEQ_PUBLIC_ROOM_ID` to `room-001`, and set `APP_ORIGINS` to the exact Firebase Hosting origins.
 
 For the Vercel API production domain to serve the public overview, production deployment access must allow the public room-scoped GET while preview deployments remain protected. The overview is rate-limited and returns sanitized sensor values and output reports. Teacher messages remain protected by Firebase authentication and room ACL. Publish `app/mobile/build/web` through Firebase Hosting only after checking that the API route and MongoDB deployment are live. The workflow includes PR preview and gated main deployment.
 
