@@ -44,6 +44,12 @@ export function publicTelemetry(value: Document) {
     payload: {
       observation: publicObservation,
       actual_action: Array.isArray(payload.actual_action) ? payload.actual_action : null,
+      virtual_action: payload.virtual_action_semantics === "software_only_no_physical_feedback" && Array.isArray(payload.virtual_action) && payload.virtual_action.length === 4
+        ? payload.virtual_action.map((value: unknown) => value === 0 || value === 1 ? value : null)
+        : null,
+      virtual_windows_enabled: payload.virtual_windows_enabled === true,
+      virtual_window_rule_available: typeof payload.virtual_window_rule_available === "boolean" ? payload.virtual_window_rule_available : null,
+      virtual_action_semantics: payload.virtual_action_semantics === "software_only_no_physical_feedback" ? "software_only_no_physical_feedback" : null,
       actual_window_states: Array.isArray(payload.actual_window_states) ? payload.actual_window_states : null,
       servo_commanded_angles_deg: Array.isArray(payload.servo_commanded_angles_deg) ? payload.servo_commanded_angles_deg : null,
       actuator_available: Array.isArray(payload.actuator_available)
