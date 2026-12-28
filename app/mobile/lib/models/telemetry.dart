@@ -36,6 +36,8 @@ class TelemetryReading {
     this.physicalOutputsEnabled,
     this.controllerRunning,
     this.actuatorAvailable,
+    this.virtualAction,
+    this.virtualWindowRuleAvailable,
     this.servoCommandedAnglesDeg,
     this.motionSemantics,
   });
@@ -76,6 +78,8 @@ class TelemetryReading {
   final bool? physicalOutputsEnabled;
   final bool? controllerRunning;
   final List<bool?>? actuatorAvailable;
+  final List<int?>? virtualAction;
+  final bool? virtualWindowRuleAvailable;
   final List<double?>? servoCommandedAnglesDeg;
   final String? motionSemantics;
 
@@ -120,7 +124,31 @@ class TelemetryReading {
     return actuatorAvailable![index];
   }
 
+  bool isVirtualActuator(int index) {
+    final values = virtualAction;
+    return controllerRunning == true &&
+        values != null &&
+        index >= 0 &&
+        index < values.length &&
+        values[index] != null;
+  }
+
+  bool actuatorDisplayActive(int index) {
+    if (isVirtualActuator(index)) return virtualAction![index] == 1;
+    return (index < 2 ? _commandedBit(index) : _windowCommandedBit(index - 2)) == true;
+  }
+
   String actuatorCommandLabel(int index) {
+    if (isVirtualActuator(index)) {
+      final active = virtualAction![index] == 1;
+      final prefix = stale ? 'LAST VIRTUAL' : 'VIRTUAL';
+      if (index < 2) return '$prefix ${active ? 'ON' : 'OFF'}';
+      final state = active ? 'OPEN · 180°' : 'CLOSED · 0°';
+      final unavailable = virtualWindowRuleAvailable == false
+          ? ' · gas unavailable'
+          : '';
+      return '$prefix $state$unavailable';
+    }
     if (physicalOutputsEnabled == false) return 'DISABLED — SAFE MONITORING';
     if (physicalOutputsEnabled != true) return 'UNKNOWN';
     if (actuatorIsAvailable(index) == false) return 'NOT ENABLED';
@@ -172,7 +200,7 @@ class TelemetryReading {
     final outputs = physicalOutputsEnabled == true
         ? 'physical outputs enabled'
         : physicalOutputsEnabled == false
-        ? 'safe monitoring only'
+        ? (virtualAction != null ? 'virtual actions only' : 'safe monitoring only')
         : 'output availability unknown';
     return '$controller · $outputs';
   }
@@ -193,6 +221,14 @@ class TelemetryReading {
                 : null;
           })
         : List<int?>.filled(4, null);
+    final virtualRaw = payload['virtual_action'];
+    final virtual = payload['virtual_action_semantics'] == 'software_only_no_physical_feedback' &&
+            virtualRaw is List && virtualRaw.length == 4
+        ? List<int?>.generate(4, (index) {
+            final value = virtualRaw[index];
+            return value is num && (value == 0 || value == 1) ? value.toInt() : null;
+          })
+        : null;
     final requestedRaw =
         payload['allowed_action'] ?? payload['proposed_action'];
     final requested = requestedRaw is List
@@ -292,6 +328,10 @@ class TelemetryReading {
           ? payload['controller_running'] as bool
           : null,
       actuatorAvailable: availability,
+      virtualAction: virtual,
+      virtualWindowRuleAvailable: payload['virtual_window_rule_available'] is bool
+          ? payload['virtual_window_rule_available'] as bool
+          : null,
       servoCommandedAnglesDeg: servoAngles,
       motionSemantics: payload['motion_semantics']?.toString(),
     );
@@ -335,6 +375,9 @@ class TelemetryReading {
       'physical_outputs_enabled': physicalOutputsEnabled,
       'controller_running': controllerRunning,
       'actuator_available': actuatorAvailable,
+      'virtual_action': virtualAction,
+      'virtual_action_semantics': virtualAction == null ? null : 'software_only_no_physical_feedback',
+      'virtual_window_rule_available': virtualWindowRuleAvailable,
       'servo_commanded_angles_deg': servoCommandedAnglesDeg,
       'motion_semantics': motionSemantics,
       'model_version': modelVersion,
