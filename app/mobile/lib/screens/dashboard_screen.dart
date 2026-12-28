@@ -270,22 +270,22 @@ class DashboardScreen extends StatelessWidget {
               _StateItem(
                 'Fan',
                 current.actuatorCommandLabel(0),
-                current.fanOn == true,
+                current.actuatorDisplayActive(0),
               ),
               _StateItem(
                 'LED Strip',
                 current.actuatorCommandLabel(1),
-                current.lightOn == true,
+                current.actuatorDisplayActive(1),
               ),
               _StateItem(
                 'Window 1',
                 current.actuatorCommandLabel(2),
-                current.window1CommandedOpen == true,
+                current.actuatorDisplayActive(2),
               ),
               _StateItem(
                 'Window 2',
                 current.actuatorCommandLabel(3),
-                current.window2CommandedOpen == true,
+                current.actuatorDisplayActive(3),
               ),
               if (deviceStatus['last_command_status'] == 'rejected' ||
                   deviceStatus['last_command_status'] == 'fault')
