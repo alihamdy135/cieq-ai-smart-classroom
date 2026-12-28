@@ -419,3 +419,7 @@ Before using this prototype with real classes:
 - The Firebase Hosting deployment URL is not yet confirmed because the current CLI account does not have the project's required access. MongoDB telemetry is not live until the Atlas URI and device key are configured and verified in Vercel.
 
 Recommended order: finish Firebase CLI deployment under an authorized project account; enable public/client access according to policy; configure MongoDB and secret values; connect and calibrate sensors; validate Pi telemetry; then collect real labelled room/session data and retrain.
+# Current implementation note
+
+This document contains earlier project design and prototype details. It is not a current deployment record, and its legacy `/api/telemetry`, `/api/predict`, and `/api/control` route descriptions are no longer implemented. Use the current state and limits in [docs/system/SYSTEM_IMPLEMENTATION.md](system/SYSTEM_IMPLEMENTATION.md), [docs/system/API.md](system/API.md), and [docs/system/INTEGRATION_REPORT.md](system/INTEGRATION_REPORT.md) for implementation decisions.
+

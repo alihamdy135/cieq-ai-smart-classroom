@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cieq-ai.invalid/contracts/v1/mobile-noise.schema.json",
+  "title": "Mobile microphone noise feature",
+  "description": "Noise feature only; raw audio is never part of this contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sample_id", "sampled_at", "dbfs", "source"],
+  "properties": {
+    "sample_id": { "type": "string", "format": "uuid" },
+    "sampled_at": { "type": "string", "format": "date-time" },
+    "dbfs": { "type": "number", "minimum": -120, "maximum": 0 },
+    "source": { "const": "mobile_microphone" }
+  }
+}

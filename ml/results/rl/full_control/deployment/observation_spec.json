@@ -1,0 +1,874 @@
+{
+  "schema_version": "1.1.0",
+  "feature_count": 41,
+  "feature_order": [
+    "temperature_scaled",
+    "pressure_scaled",
+    "humidity_scaled",
+    "illuminance_scaled",
+    "gas_index_scaled",
+    "noise_left_dbfs_scaled",
+    "noise_right_dbfs_scaled",
+    "motion_history_scaled",
+    "hour_sin",
+    "hour_cos",
+    "day_sin",
+    "day_cos",
+    "target_temperature_scaled",
+    "temperature_tolerance_scaled",
+    "target_humidity_scaled",
+    "humidity_tolerance_scaled",
+    "target_illuminance_scaled",
+    "illuminance_tolerance_scaled",
+    "target_gas_max_scaled",
+    "target_noise_max_scaled",
+    "previous_fan",
+    "previous_light",
+    "previous_window1",
+    "previous_window2",
+    "valid_temperature",
+    "valid_pressure",
+    "valid_humidity",
+    "valid_illuminance",
+    "valid_gas",
+    "valid_noise_left",
+    "valid_noise_right",
+    "valid_motion",
+    "available_fan",
+    "available_light",
+    "available_window1",
+    "available_window2",
+    "fan_dwell_scaled",
+    "light_dwell_scaled",
+    "window1_dwell_scaled",
+    "window2_dwell_scaled",
+    "manual_override_active"
+  ],
+  "features": [
+    {
+      "index": 0,
+      "name": "temperature_scaled",
+      "meaning": "BMP280 temperature",
+      "source": "BMP280 temperature",
+      "raw_unit": "\u00b0C",
+      "expected_raw_range": [
+        -10,
+        60
+      ],
+      "normalization": "clip((x+10)/70,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 24,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": "valid_temperature",
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 1,
+      "name": "pressure_scaled",
+      "meaning": "BMP280 atmospheric pressure",
+      "source": "BMP280 atmospheric pressure",
+      "raw_unit": "hPa",
+      "expected_raw_range": [
+        800,
+        1100
+      ],
+      "normalization": "clip((x-800)/300,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 1013.25,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": "valid_pressure",
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 2,
+      "name": "humidity_scaled",
+      "meaning": "Unavailable humidity compatibility input",
+      "source": "Unavailable humidity compatibility input",
+      "raw_unit": "%RH",
+      "expected_raw_range": [
+        0,
+        100
+      ],
+      "normalization": "clip(x/100,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 50,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": "valid_humidity",
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 3,
+      "name": "illuminance_scaled",
+      "meaning": "BH1750 illuminance",
+      "source": "BH1750 illuminance",
+      "raw_unit": "lux",
+      "expected_raw_range": [
+        0,
+        2000
+      ],
+      "normalization": "clip(x/2000,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 400,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": "valid_illuminance",
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 4,
+      "name": "gas_index_scaled",
+      "meaning": "MQ-135 relative gas index from ADS1115 A0",
+      "source": "MQ-135 relative gas index from ADS1115 A0",
+      "raw_unit": "API index 0..100",
+      "expected_raw_range": [
+        0,
+        100
+      ],
+      "normalization": "clip(x/100,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 65,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": "valid_gas",
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 5,
+      "name": "noise_left_dbfs_scaled",
+      "meaning": "Mono I2S or verified mobile microphone channel",
+      "source": "Mono I2S or verified mobile microphone channel",
+      "raw_unit": "dBFS",
+      "expected_raw_range": [
+        -100,
+        0
+      ],
+      "normalization": "clip((x+100)/100,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": -28,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": "valid_noise_left",
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 6,
+      "name": "noise_right_dbfs_scaled",
+      "meaning": "Second microphone channel; absent when mono",
+      "source": "Second microphone channel; absent when mono",
+      "raw_unit": "dBFS",
+      "expected_raw_range": [
+        -100,
+        0
+      ],
+      "normalization": "clip((x+100)/100,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": -28,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": "valid_noise_right",
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 7,
+      "name": "motion_history_scaled",
+      "meaning": "PIR recent-motion evidence, not person count",
+      "source": "PIR recent-motion evidence, not person count",
+      "raw_unit": "unitless",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "clip(x,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0.5,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": "valid_motion",
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 8,
+      "name": "hour_sin",
+      "meaning": "Cyclic classroom-local time",
+      "source": "CIEQ_TIMEZONE local Pi clock; simulator clock",
+      "raw_unit": "hour",
+      "expected_raw_range": [
+        0,
+        24
+      ],
+      "normalization": "sin/cos(2*pi*hour/24)",
+      "normalized_range": [
+        -1,
+        1
+      ],
+      "default_or_imputation": "local OS clock",
+      "missing_value": "12:00, weekday 0; report clock_synced=false",
+      "validity_mask": null,
+      "stale_data": "use current OS clock and report clock synchronization state"
+    },
+    {
+      "index": 9,
+      "name": "hour_cos",
+      "meaning": "Cyclic classroom-local time",
+      "source": "CIEQ_TIMEZONE local Pi clock; simulator clock",
+      "raw_unit": "hour",
+      "expected_raw_range": [
+        0,
+        24
+      ],
+      "normalization": "sin/cos(2*pi*hour/24)",
+      "normalized_range": [
+        -1,
+        1
+      ],
+      "default_or_imputation": "local OS clock",
+      "missing_value": "12:00, weekday 0; report clock_synced=false",
+      "validity_mask": null,
+      "stale_data": "use current OS clock and report clock synchronization state"
+    },
+    {
+      "index": 10,
+      "name": "day_sin",
+      "meaning": "Cyclic classroom-local time",
+      "source": "CIEQ_TIMEZONE local Pi clock; simulator clock",
+      "raw_unit": "weekday",
+      "expected_raw_range": [
+        0,
+        7
+      ],
+      "normalization": "sin/cos(2*pi*weekday/7)",
+      "normalized_range": [
+        -1,
+        1
+      ],
+      "default_or_imputation": "local OS clock",
+      "missing_value": "12:00, weekday 0; report clock_synced=false",
+      "validity_mask": null,
+      "stale_data": "use current OS clock and report clock synchronization state"
+    },
+    {
+      "index": 11,
+      "name": "day_cos",
+      "meaning": "Cyclic classroom-local time",
+      "source": "CIEQ_TIMEZONE local Pi clock; simulator clock",
+      "raw_unit": "weekday",
+      "expected_raw_range": [
+        0,
+        7
+      ],
+      "normalization": "sin/cos(2*pi*weekday/7)",
+      "normalized_range": [
+        -1,
+        1
+      ],
+      "default_or_imputation": "local OS clock",
+      "missing_value": "12:00, weekday 0; report clock_synced=false",
+      "validity_mask": null,
+      "stale_data": "use current OS clock and report clock synchronization state"
+    },
+    {
+      "index": 12,
+      "name": "target_temperature_scaled",
+      "meaning": "Teacher/application temperature target",
+      "source": "Teacher/application temperature target",
+      "raw_unit": "\u00b0C",
+      "expected_raw_range": [
+        16,
+        32
+      ],
+      "normalization": "clip((x+10)/70,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 24,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": null,
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 13,
+      "name": "temperature_tolerance_scaled",
+      "meaning": "Temperature comfort tolerance",
+      "source": "Temperature comfort tolerance",
+      "raw_unit": "\u00b0C",
+      "expected_raw_range": [
+        0.5,
+        6
+      ],
+      "normalization": "clip(x/10,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 2,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": null,
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 14,
+      "name": "target_humidity_scaled",
+      "meaning": "Compatibility default only; excluded from reward",
+      "source": "Compatibility default only; excluded from reward",
+      "raw_unit": "%RH",
+      "expected_raw_range": [
+        0,
+        100
+      ],
+      "normalization": "clip(x/100,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 50,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": null,
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 15,
+      "name": "humidity_tolerance_scaled",
+      "meaning": "Compatibility default only",
+      "source": "Compatibility default only",
+      "raw_unit": "%RH",
+      "expected_raw_range": [
+        0,
+        50
+      ],
+      "normalization": "clip(x/50,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 10,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": null,
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 16,
+      "name": "target_illuminance_scaled",
+      "meaning": "Teacher/application illumination target",
+      "source": "Teacher/application illumination target",
+      "raw_unit": "lux",
+      "expected_raw_range": [
+        50,
+        2000
+      ],
+      "normalization": "clip(x/2000,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 400,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": null,
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 17,
+      "name": "illuminance_tolerance_scaled",
+      "meaning": "Illumination tolerance",
+      "source": "Illumination tolerance",
+      "raw_unit": "lux",
+      "expected_raw_range": [
+        10,
+        500
+      ],
+      "normalization": "clip(x/500,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 100,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": null,
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 18,
+      "name": "target_gas_max_scaled",
+      "meaning": "Teacher/application relative-gas ceiling",
+      "source": "Teacher/application relative-gas ceiling",
+      "raw_unit": "API index 0..100",
+      "expected_raw_range": [
+        0,
+        100
+      ],
+      "normalization": "clip(x/100,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 65,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": null,
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 19,
+      "name": "target_noise_max_scaled",
+      "meaning": "Teacher/application notification threshold",
+      "source": "Teacher/application notification threshold",
+      "raw_unit": "dBFS",
+      "expected_raw_range": [
+        -100,
+        0
+      ],
+      "normalization": "clip((x+100)/100,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": -28,
+      "missing_value": "raw null; use listed imputation and validity bit 0",
+      "validity_mask": null,
+      "stale_data": "treated as invalid; impute fallback and set validity to 0"
+    },
+    {
+      "index": 20,
+      "name": "previous_fan",
+      "meaning": "Previous logical request: fan",
+      "source": "persisted last safety-allowed actuator request",
+      "raw_unit": "binary",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 on first boot",
+      "validity_mask": null,
+      "stale_data": "reload persisted request or default to 0"
+    },
+    {
+      "index": 21,
+      "name": "previous_light",
+      "meaning": "Previous logical request: light",
+      "source": "persisted last safety-allowed actuator request",
+      "raw_unit": "binary",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 on first boot",
+      "validity_mask": null,
+      "stale_data": "reload persisted request or default to 0"
+    },
+    {
+      "index": 22,
+      "name": "previous_window1",
+      "meaning": "Previous logical request: window1",
+      "source": "persisted last safety-allowed actuator request",
+      "raw_unit": "binary",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 on first boot",
+      "validity_mask": null,
+      "stale_data": "reload persisted request or default to 0"
+    },
+    {
+      "index": 23,
+      "name": "previous_window2",
+      "meaning": "Previous logical request: window2",
+      "source": "persisted last safety-allowed actuator request",
+      "raw_unit": "binary",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 on first boot",
+      "validity_mask": null,
+      "stale_data": "reload persisted request or default to 0"
+    },
+    {
+      "index": 24,
+      "name": "valid_temperature",
+      "meaning": "Validity mask for temperature",
+      "source": "sensor quality=ok and non-null value",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": 0,
+      "validity_mask": null,
+      "stale_data": "0 for stale/missing/error/out-of-range/uncalibrated"
+    },
+    {
+      "index": 25,
+      "name": "valid_pressure",
+      "meaning": "Validity mask for pressure",
+      "source": "sensor quality=ok and non-null value",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": 0,
+      "validity_mask": null,
+      "stale_data": "0 for stale/missing/error/out-of-range/uncalibrated"
+    },
+    {
+      "index": 26,
+      "name": "valid_humidity",
+      "meaning": "Validity mask for humidity",
+      "source": "sensor quality=ok and non-null value",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": 0,
+      "validity_mask": null,
+      "stale_data": "0 for stale/missing/error/out-of-range/uncalibrated"
+    },
+    {
+      "index": 27,
+      "name": "valid_illuminance",
+      "meaning": "Validity mask for illuminance",
+      "source": "sensor quality=ok and non-null value",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": 0,
+      "validity_mask": null,
+      "stale_data": "0 for stale/missing/error/out-of-range/uncalibrated"
+    },
+    {
+      "index": 28,
+      "name": "valid_gas",
+      "meaning": "Validity mask for gas",
+      "source": "sensor quality=ok and non-null value",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": 0,
+      "validity_mask": null,
+      "stale_data": "0 for stale/missing/error/out-of-range/uncalibrated"
+    },
+    {
+      "index": 29,
+      "name": "valid_noise_left",
+      "meaning": "Validity mask for noise_left",
+      "source": "sensor quality=ok and non-null value",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": 0,
+      "validity_mask": null,
+      "stale_data": "0 for stale/missing/error/out-of-range/uncalibrated"
+    },
+    {
+      "index": 30,
+      "name": "valid_noise_right",
+      "meaning": "Validity mask for noise_right",
+      "source": "sensor quality=ok and non-null value",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": 0,
+      "validity_mask": null,
+      "stale_data": "0 for stale/missing/error/out-of-range/uncalibrated"
+    },
+    {
+      "index": 31,
+      "name": "valid_motion",
+      "meaning": "Validity mask for motion",
+      "source": "sensor quality=ok and non-null value",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": 0,
+      "validity_mask": null,
+      "stale_data": "0 for stale/missing/error/out-of-range/uncalibrated"
+    },
+    {
+      "index": 32,
+      "name": "available_fan",
+      "meaning": "Dynamic readiness for fan",
+      "source": "hardware config, driver readiness and actuator fault status",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 until readiness is confirmed",
+      "validity_mask": null,
+      "stale_data": "0 until readiness is freshly established"
+    },
+    {
+      "index": 33,
+      "name": "available_light",
+      "meaning": "Dynamic readiness for light",
+      "source": "hardware config, driver readiness and actuator fault status",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 until readiness is confirmed",
+      "validity_mask": null,
+      "stale_data": "0 until readiness is freshly established"
+    },
+    {
+      "index": 34,
+      "name": "available_window1",
+      "meaning": "Dynamic readiness for window1",
+      "source": "hardware config, driver readiness and actuator fault status",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 until readiness is confirmed",
+      "validity_mask": null,
+      "stale_data": "0 until readiness is freshly established"
+    },
+    {
+      "index": 35,
+      "name": "available_window2",
+      "meaning": "Dynamic readiness for window2",
+      "source": "hardware config, driver readiness and actuator fault status",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 until readiness is confirmed",
+      "validity_mask": null,
+      "stale_data": "0 until readiness is freshly established"
+    },
+    {
+      "index": 36,
+      "name": "fan_dwell_scaled",
+      "meaning": "Remaining minimum dwell for fan",
+      "source": "last action-change timestamp and hardware dwell config",
+      "raw_unit": "60-second decision steps",
+      "expected_raw_range": [
+        0,
+        10
+      ],
+      "normalization": "clip(remaining_steps/10,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 if no prior command timestamp",
+      "validity_mask": null,
+      "stale_data": "recompute from command timestamp"
+    },
+    {
+      "index": 37,
+      "name": "light_dwell_scaled",
+      "meaning": "Remaining minimum dwell for light",
+      "source": "last action-change timestamp and hardware dwell config",
+      "raw_unit": "60-second decision steps",
+      "expected_raw_range": [
+        0,
+        10
+      ],
+      "normalization": "clip(remaining_steps/10,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 if no prior command timestamp",
+      "validity_mask": null,
+      "stale_data": "recompute from command timestamp"
+    },
+    {
+      "index": 38,
+      "name": "window1_dwell_scaled",
+      "meaning": "Remaining minimum dwell for window1",
+      "source": "last action-change timestamp and hardware dwell config",
+      "raw_unit": "60-second decision steps",
+      "expected_raw_range": [
+        0,
+        10
+      ],
+      "normalization": "clip(remaining_steps/10,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 if no prior command timestamp",
+      "validity_mask": null,
+      "stale_data": "recompute from command timestamp"
+    },
+    {
+      "index": 39,
+      "name": "window2_dwell_scaled",
+      "meaning": "Remaining minimum dwell for window2",
+      "source": "last action-change timestamp and hardware dwell config",
+      "raw_unit": "60-second decision steps",
+      "expected_raw_range": [
+        0,
+        10
+      ],
+      "normalization": "clip(remaining_steps/10,0,1)",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": "0 if no prior command timestamp",
+      "validity_mask": null,
+      "stale_data": "recompute from command timestamp"
+    },
+    {
+      "index": 40,
+      "name": "manual_override_active",
+      "meaning": "Active, unexpired application/teacher manual override",
+      "source": "manual command state and expiry",
+      "raw_unit": "boolean",
+      "expected_raw_range": [
+        0,
+        1
+      ],
+      "normalization": "identity",
+      "normalized_range": [
+        0,
+        1
+      ],
+      "default_or_imputation": 0,
+      "missing_value": 0,
+      "validity_mask": null,
+      "stale_data": "expired override becomes 0"
+    }
+  ],
+  "known_v1_0_mask_order_defect": "Fixed in v1.1: valid_pressure index 25; valid_humidity index 26.",
+  "humidity": "unavailable; impute 50; validity 0; excluded from reward/comfort",
+  "mono_microphone": "left channel valid if sampled; right channel remains null/invalid; do not duplicate",
+  "gas": "V_min=0.250 V, V_max=0.600 V, g=clip((V-0.250)/0.350,0,1), API=100*g, no ppm",
+  "stale_policy": "non-ok quality is treated as missing, imputed and masked invalid"
+}

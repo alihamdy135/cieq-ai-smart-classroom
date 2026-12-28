@@ -1,0 +1,17 @@
+{
+  "reference": "PyTorch LocalAgent output before export",
+  "candidate": "NumPy runtime",
+  "vectors_checked": 1000,
+  "action_mismatches": 0,
+  "max_absolute_logit_error": 2.224875141898508e-07,
+  "required_action_mismatches": 0,
+  "required_max_absolute_logit_error": 1e-05,
+  "passed": true,
+  "golden_vectors_not_generated_by_adapter": true,
+  "edge_feature_adapter_vectors_checked": 1000,
+  "edge_feature_adapter_vector_mismatches": 0,
+  "edge_feature_adapter_max_absolute_vector_error": 0.0,
+  "edge_policy_adapter_vectors_checked": 1000,
+  "edge_policy_adapter_action_mismatches": 0,
+  "edge_policy_adapter_passed": true
+}

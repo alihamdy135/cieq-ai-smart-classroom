@@ -113,3 +113,7 @@ The bundled simulation has 6,000 generated samples, stratified into 4,198 train,
 - The materials list names one INMP441; the requirement for four-corner noise localization implies four microphones or a different direction-finding setup.
 - The Pi agent sounds all four buzzers on a calibrated high-noise event when it has only one microphone. It cannot identify a direction until suitable synchronized corner microphones and localization are installed.
 
+# Current implementation note
+
+This methodology describes an earlier prototype and its static classifier/command path. It does not describe the current v1 API, edge safety gate, or deployment state. For current behavior and verified limits, see [docs/system/SYSTEM_IMPLEMENTATION.md](system/SYSTEM_IMPLEMENTATION.md) and [docs/system/INTEGRATION_REPORT.md](system/INTEGRATION_REPORT.md).
+

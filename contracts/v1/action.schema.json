@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cieq-ai.invalid/contracts/v1/action.schema.json",
+  "title": "CIEQ target action",
+  "description": "Four binary targets in the immutable order [fan, light, window1, window2].",
+  "type": "array",
+  "prefixItems": [
+    { "type": "integer", "enum": [0, 1], "description": "Fan OFF/ON" },
+    { "type": "integer", "enum": [0, 1], "description": "Light OFF/ON" },
+    { "type": "integer", "enum": [0, 1], "description": "Window 1 CLOSED/OPEN" },
+    { "type": "integer", "enum": [0, 1], "description": "Window 2 CLOSED/OPEN" }
+  ],
+  "items": false,
+  "minItems": 4,
+  "maxItems": 4
+}

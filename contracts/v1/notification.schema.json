@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cieq-ai.invalid/contracts/v1/notification.schema.json",
+  "title": "CIEQ notification event payload",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["notification_id", "code", "status", "severity", "message", "source_event_id", "details"],
+  "properties": {
+    "notification_id": { "type": "string", "format": "uuid" },
+    "code": { "enum": ["high_temperature", "poor_air_quality", "excessive_noise", "sensor_failure", "safety_blocked"] },
+    "status": { "enum": ["active", "resolved"] },
+    "severity": { "enum": ["info", "warning", "critical"] },
+    "message": { "type": "string", "minLength": 1, "maxLength": 240 },
+    "source_event_id": { "type": "string", "format": "uuid" },
+    "details": { "type": "object", "maxProperties": 16 }
+  }
+}

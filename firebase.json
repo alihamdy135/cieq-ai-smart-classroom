@@ -1,9 +1,15 @@
 {
   "hosting": {
+    "site": "cieq-ai-smart-classroom",
     "public": "app/mobile/build/web",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "cleanUrls": true,
     "rewrites": [{ "source": "**", "destination": "/index.html" }]
-  }
+  },
+  "emulators": {
+    "auth": { "host": "127.0.0.1", "port": 9099 },
+    "ui": { "enabled": false }
+  },
+  "singleProjectMode": true
 }
 

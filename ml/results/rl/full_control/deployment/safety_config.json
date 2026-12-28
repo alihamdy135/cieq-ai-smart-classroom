@@ -1,0 +1,39 @@
+{
+  "physical_outputs_enabled": false,
+  "automatic_control_approved": false,
+  "mode": "shadow_only",
+  "hardware_available_default": [
+    false,
+    false,
+    false,
+    false
+  ],
+  "availability_order": [
+    "fan",
+    "light",
+    "window1",
+    "window2"
+  ],
+  "occupancy_grace_seconds": 300,
+  "vacancy": "turn fan/light off and request window closure; environmental ventilation priority remains",
+  "unknown_occupancy": "hold window requests; normal fan/light requests do not change",
+  "teacher_occupancy_override": "occupied/vacant application setting overrides PIR inference",
+  "manual_action": "requires locally armed, unexpired manual command and supervised physical commissioning",
+  "sensor_failure": "stale/missing masks are zero; automatic mode blocks critical sensor faults",
+  "minimum_dwell_seconds": {
+    "fan": 30,
+    "light": 10,
+    "window1": 120,
+    "window2": 120
+  },
+  "state_feedback": {
+    "fan": "relay command only, no fan-rotation feedback",
+    "light": "relay command only, no lamp feedback",
+    "windows": "servo target angle command only; physical position unknown"
+  },
+  "unchanged_validation_gate": {
+    "nominal_violation_rate_max": 0.1,
+    "stress_violation_rate_max": 0.2,
+    "nominal_interventions_max": 96
+  }
+}
