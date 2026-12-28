@@ -1,67 +1,11 @@
 import type { Document } from "mongodb";
 import { apiResponse, optionsResponse } from "@/lib/http";
 import { getDb } from "@/lib/mongodb";
+import { publicTelemetry as publicEvent } from "@/lib/public-telemetry";
 import { ApiError, ensureIndexes, errorResponse, enforceRateLimit } from "@/lib/v1";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const SENSOR_FIELDS = [
-  "temperature_c", "humidity_pct", "pressure_hpa", "light_lux", "gas_index",
-  "gas_adc_voltage_v", "gas_adc_raw", "noise_left_dbfs", "noise_right_dbfs",
-  "sound_percentage", "motion_recent", "occupancy_state",
-] as const;
-
-function record(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown> : {};
-}
-
-function publicEvent(value: Document) {
-  const payload = record(value.payload);
-  const observation = record(payload.observation);
-  const rawQuality = record(observation.quality);
-  const quality: Record<string, string> = {};
-  const publicObservation: Record<string, unknown> = {};
-  for (const field of SENSOR_FIELDS) {
-    if (typeof rawQuality[field] === "string") quality[field] = rawQuality[field] as string;
-    const fieldValue = observation[field];
-    publicObservation[field] = field === "occupancy_state"
-      ? (["occupied_recent_motion", "no_recent_motion", "unknown"].includes(String(fieldValue)) ? fieldValue : "unknown")
-      : field === "motion_recent"
-        ? (typeof fieldValue === "boolean" ? fieldValue : null)
-        : (typeof fieldValue === "number" && Number.isFinite(fieldValue) ? fieldValue : null);
-  }
-  publicObservation.quality = quality;
-  const receivedAt = value.received_at instanceof Date
-    ? value.received_at
-    : typeof value.received_at === "string" ? new Date(value.received_at) : null;
-  const observedAt = typeof value.observed_at === "string" ? value.observed_at : null;
-  const observedMs = observedAt ? Date.parse(observedAt) : Number.NaN;
-  const serverLatency = value.clock_synced === true && receivedAt && Number.isFinite(observedMs)
-    ? Math.max(0, receivedAt.getTime() - observedMs) : null;
-  return {
-    event_id: typeof value.event_id === "string" ? value.event_id : "",
-    room_id: typeof value.room_id === "string" ? value.room_id : "room-001",
-    observed_at: observedAt,
-    received_at: receivedAt && Number.isFinite(receivedAt.getTime()) ? receivedAt.toISOString() : null,
-    clock_synced: value.clock_synced === true,
-    server_delivery_latency_ms: serverLatency,
-    source: typeof value.source === "string" ? value.source : "unknown",
-    payload: {
-      observation: publicObservation,
-      actual_action: Array.isArray(payload.actual_action) ? payload.actual_action : null,
-      actual_window_states: Array.isArray(payload.actual_window_states) ? payload.actual_window_states : null,
-      servo_commanded_angles_deg: Array.isArray(payload.servo_commanded_angles_deg) ? payload.servo_commanded_angles_deg : null,
-      actuator_available: Array.isArray(payload.actuator_available)
-        ? payload.actuator_available.slice(0, 4).map((value: unknown) => typeof value === "boolean" ? value : null)
-        : null,
-      physical_outputs_enabled: typeof payload.physical_outputs_enabled === "boolean" ? payload.physical_outputs_enabled : null,
-      controller_running: typeof payload.controller_running === "boolean" ? payload.controller_running : null,
-      motion_semantics: typeof payload.motion_semantics === "string" ? payload.motion_semantics : null,
-    },
-  };
-}
 
 function validCursor(at: string | null, id: string | null, name: string) {
   if (at === null && id === null) return null;
@@ -146,6 +90,10 @@ export async function GET(request: Request, context: { params: Promise<{ roomId:
         online: lastSeen !== null && Number.isFinite(lastSeen.getTime()) && Date.now() - lastSeen.getTime() <= 90_000,
         last_contact_at: lastSeen && Number.isFinite(lastSeen.getTime()) ? lastSeen.toISOString() : null,
         actual_action: latest?.payload.actual_action ?? null,
+        virtual_action: latest?.payload.virtual_action ?? null,
+        virtual_windows_enabled: latest?.payload.virtual_windows_enabled ?? false,
+        virtual_window_rule_available: latest?.payload.virtual_window_rule_available ?? null,
+        virtual_action_semantics: latest?.payload.virtual_action_semantics ?? null,
         actual_window_states: latest?.payload.actual_window_states ?? null,
         servo_commanded_angles_deg: latest?.payload.servo_commanded_angles_deg ?? null,
         actuator_available: latest?.payload.actuator_available ?? null,
