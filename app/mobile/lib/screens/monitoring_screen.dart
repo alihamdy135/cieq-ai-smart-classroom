@@ -139,7 +139,9 @@ class MonitoringScreen extends StatelessWidget {
                   child: _OutputCard(
                     'Fan',
                     current.actuatorCommandLabel(0),
-                    'GPIO command state only; no fan rotation or load feedback.',
+                    current.isVirtualActuator(0)
+                        ? 'Software command only; no physical action.'
+                        : 'GPIO command state only; no fan rotation or load feedback.',
                   ),
                 ),
                 SizedBox(
@@ -147,7 +149,9 @@ class MonitoringScreen extends StatelessWidget {
                   child: _OutputCard(
                     'LED Strip',
                     current.actuatorCommandLabel(1),
-                    'GPIO command state only; no LED load feedback.',
+                    current.isVirtualActuator(1)
+                        ? 'Software command only; no physical action.'
+                        : 'GPIO command state only; no LED load feedback.',
                   ),
                 ),
                 SizedBox(
@@ -155,7 +159,11 @@ class MonitoringScreen extends StatelessWidget {
                   child: _OutputCard(
                     'Window 1',
                     current.actuatorCommandLabel(2),
-                    'Servo target only; mechanical window position is not measured.',
+                    current.isVirtualActuator(2)
+                        ? 'Software command only; no physical action.'
+                        : current.isVirtualActuator(3)
+                        ? 'Software command only; no physical action.'
+                        : 'Servo target only; mechanical window position is not measured.',
                   ),
                 ),
                 SizedBox(
