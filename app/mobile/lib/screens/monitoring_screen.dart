@@ -161,8 +161,6 @@ class MonitoringScreen extends StatelessWidget {
                     current.actuatorCommandLabel(2),
                     current.isVirtualActuator(2)
                         ? 'Software command only; no physical action.'
-                        : current.isVirtualActuator(3)
-                        ? 'Software command only; no physical action.'
                         : 'Servo target only; mechanical window position is not measured.',
                   ),
                 ),
@@ -171,7 +169,9 @@ class MonitoringScreen extends StatelessWidget {
                   child: _OutputCard(
                     'Window 2',
                     current.actuatorCommandLabel(3),
-                    'Servo target only; mechanical window position is not measured.',
+                    current.isVirtualActuator(3)
+                        ? 'Software command only; no physical action.'
+                        : 'Servo target only; mechanical window position is not measured.',
                   ),
                 ),
               ],
